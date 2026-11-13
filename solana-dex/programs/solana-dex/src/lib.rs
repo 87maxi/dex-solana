@@ -6,7 +6,7 @@ mod fees;
 use fees::FeeBreakdown;
 
 // This should match exactly with the program ID in Anchor.toml
-declare_id!("HCW6CRJ7goc6Habhabj2SBAa4nBbzP9HuHAh3UVZLSow");
+declare_id!("6cgLhxNjQ1AqpVwwKm9vecXtn5TGKDJ4mPdjzDZtbfKf");
 
 #[program]
 pub mod solana_dex {
