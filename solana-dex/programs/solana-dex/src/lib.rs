@@ -514,6 +514,40 @@ pub struct WithdrawProtocolFees<'info> {
     pub system_program: Program<'info, System>,
 }
 
+/// Calculate square root of u64 value (Fase 3.1)
+///
+/// Used for LP token calculation in first liquidity provision.
+/// Implements Newton-Raphson method for integer square root.
+///
+/// # Arguments
+/// * `value` - Number to calculate square root of
+///
+/// # Returns
+/// * `Some(u64)` - Integer square root
+/// * `None` - If value is 0
+///
+/// # Example
+/// ```
+/// assert_eq!(sqrt(4), Some(2));
+/// assert_eq!(sqrt(9), Some(3));
+/// assert_eq!(sqrt(1000000), Some(1000));
+/// ```
+fn sqrt(value: u64) -> Option<u64> {
+    if value == 0 {
+        return Some(0);
+    }
+
+    let mut x = value;
+    let mut y = (x + 1) / 2;
+
+    while y < x {
+        x = y;
+        y = (value / y + y) / 2;
+    }
+
+    Some(x)
+}
+
 #[error_code]
 pub enum ErrorCode {
     #[msg("Slippage exceeded")]
