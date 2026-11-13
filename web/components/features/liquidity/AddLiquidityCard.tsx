@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useAgnosticWallet } from "@/providers/AgnosticWalletProvider";
-import { fmt } from "@/lib/utils";
+import { fmt, integerSqrt } from "@/lib/utils";
 import { DEXService } from "@/lib/services/dex-service";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 
@@ -18,8 +18,6 @@ export function AddLiquidityCard(): React.ReactNode {
     const [estimatedLPTokens, setEstimatedLPTokens] = useState<bigint | undefined>();
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState("");
-    const [isTokenABalanceLoading, setIsTokenABalanceLoading] = useState(false);
-    const [isTokenBBalanceLoading, setIsTokenBBalanceLoading] = useState(false);
 
     const parsedAmountA = amountA
         ? BigInt(Math.round(parseFloat(amountA) * 1e6))
@@ -27,24 +25,26 @@ export function AddLiquidityCard(): React.ReactNode {
 
     const parsedAmountB = amountB
         ? BigInt(Math.round(parseFloat(amountB) * 1e6))
-        : 0n; // 6 decimals;
+        : 0n; // 6 decimals
 
-    // Mock balances - en un entorno real se obtendrían del contrato
+    // Mock balances - en un entorno real se obtendrían del programa
     const [tokenABalance, setTokenABalance] = useState<bigint>(0n);
     const [tokenBBalance, setTokenBBalance] = useState<bigint>(0n);
 
     useEffect(() => {
         if (!isConnected || !address) return;
-
         // Mock balances - en implementación real se buscarían los balances reales
         setTokenABalance(1000000000000n); // 1000 TA
         setTokenBBalance(2000000000000n); // 2000 TB
     }, [isConnected, address]);
 
+    // Calculate LP tokens with sqrt() for fair distribution
     useEffect(() => {
         if (parsedAmountA > 0n && parsedAmountB > 0n) {
-            // Mock estimation - en implementación real se calcularía en el contrato
-            setEstimatedLPTokens(parsedAmountA + parsedAmountB);
+            // First liquidity provision: use sqrt(tokenA * tokenB)
+            // This ensures fair LP token distribution
+            const lpTokens = integerSqrt(parsedAmountA * parsedAmountB);
+            setEstimatedLPTokens(lpTokens);
         } else {
             setEstimatedLPTokens(undefined);
         }
@@ -55,11 +55,13 @@ export function AddLiquidityCard(): React.ReactNode {
             setBusy(true);
             setStatus("Adding liquidity...");
 
+            if (!wallet || !connection) {
+                throw new Error("Solana wallet or connection not ready");
+            }
+
             let txHash = "";
 
             if (chainType === "solana") {
-                if (!wallet || !connection)
-                    throw new Error("Solana wallet or connection not ready");
                 txHash = await DEXService.solanaAddLiquidity(
                     wallet.adapter,
                     connection,
@@ -67,7 +69,6 @@ export function AddLiquidityCard(): React.ReactNode {
                     parsedAmountB
                 );
             } else {
-                // Implementar para EVM cuando sea necesario
                 throw new Error("EVM not yet implemented");
             }
 
@@ -79,10 +80,7 @@ export function AddLiquidityCard(): React.ReactNode {
         } catch (err) {
             console.error("Add liquidity error:", err);
             setStatus(
-                (err instanceof Error ? err.message : String(err)).slice(
-                    0,
-                    120,
-                ),
+                (err instanceof Error ? err.message : String(err)).slice(0, 120)
             );
         } finally {
             setBusy(false);
@@ -198,6 +196,14 @@ export function AddLiquidityCard(): React.ReactNode {
                                 0.5%
                             </span>
                         </div>
+                        <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between">
+                            <span className="text-slate-500 font-medium">
+                                Calculation
+                            </span>
+                            <span className="text-teal font-bold">
+                                sqrt({parsedAmountA} × {parsedAmountB})
+                            </span>
+                        </div>
                     </div>
                 )}
 
@@ -215,9 +221,7 @@ export function AddLiquidityCard(): React.ReactNode {
                         onClick={() => void handleAddLiquidity()}
                         disabled={
                             busy ||
-                            (parsedAmountA === 0n && parsedAmountB === 0n) ||
-                            isTokenABalanceLoading ||
-                            isTokenBBalanceLoading
+                            (parsedAmountA === 0n && parsedAmountB === 0n)
                         }
                     >
                         {busy ? (

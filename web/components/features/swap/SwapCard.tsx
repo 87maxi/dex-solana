@@ -4,12 +4,8 @@ import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useAgnosticWallet } from "@/providers/AgnosticWalletProvider";
-import { fmt } from "@/lib/utils";
+import { fmt, calculateMinimumOut, fmtPercent } from "@/lib/utils";
 import { DEXService } from "@/lib/services/dex-service";
-import {
-    EVM_TOKEN_A_ADDRESS,
-    EVM_TOKEN_B_ADDRESS,
-} from "@/lib/config/contracts";
 import { useWallet, useConnection } from "@solana/wallet-adapter-react";
 
 export function SwapCard(): React.ReactNode {
@@ -20,20 +16,24 @@ export function SwapCard(): React.ReactNode {
     const [tokenIn, setTokenIn] = useState(0); // 0 = Token A, 1 = Token B
     const [amount, setAmount] = useState("");
     const [estimatedOut, setEstimatedOut] = useState<bigint | undefined>();
+    const [slippageTolerance, setSlippageTolerance] = useState("0.5"); // Default 0.5%
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState("");
 
     const parsedAmount = amount
         ? BigInt(Math.round(parseFloat(amount) * 1e6))
-        : 0n; // Convert to u64/u256 (6 decimals)
+        : 0n; // Convert to u64 (6 decimals)
 
     // Placeholder balance check
     const insufficientBalance = false;
 
+    // Mock rate - in real implementation would fetch from program
+    const EXCHANGE_RATE = 2n; // 1 TA = 2 TB (mock)
+
     useEffect(() => {
         if (parsedAmount > 0n) {
-            // Mock estimation - in a real implementation this would call the contract/program
-            setEstimatedOut(parsedAmount * 2n);
+            // Mock estimation - in a real implementation this would call the program
+            setEstimatedOut(parsedAmount * EXCHANGE_RATE);
         } else {
             setEstimatedOut(undefined);
         }
@@ -44,29 +44,25 @@ export function SwapCard(): React.ReactNode {
             setBusy(true);
             setStatus("Swapping...");
 
-            let txHash = "";
-
-            if (chainType === "solana") {
-                if (!wallet || !connection)
-                    throw new Error("Solana wallet or connection not ready");
-                txHash = await DEXService.solanaSwap(
-                    wallet.adapter,
-                    connection,
-                    parsedAmount,
-                    tokenIn === 0,
-                );
-            } else if (chainType === "evm") {
-                if (!address) throw new Error("EVM address not found");
-                const tokenAddress =
-                    tokenIn === 0 ? EVM_TOKEN_A_ADDRESS : EVM_TOKEN_B_ADDRESS;
-                if (!tokenAddress)
-                    throw new Error("EVM Token address not configured");
-                txHash = await DEXService.evmSwap(
-                    address,
-                    tokenAddress,
-                    parsedAmount,
-                );
+            if (!wallet || !connection) {
+                throw new Error("Solana wallet or connection not ready");
             }
+
+            // Calculate minimum amount out based on slippage
+            let minimumAmountOut: bigint;
+            if (estimatedOut && estimatedOut > 0n) {
+                minimumAmountOut = calculateMinimumOut(estimatedOut, slippageTolerance);
+            } else {
+                minimumAmountOut = parsedAmount / 100n; // Fallback: 1% of input
+            }
+
+            const txHash = await DEXService.solanaSwap(
+                wallet.adapter,
+                connection,
+                parsedAmount,
+                tokenIn === 0,
+                minimumAmountOut  // ✅ Pass slippage protection
+            );
 
             setAmount("");
             setEstimatedOut(undefined);
@@ -75,10 +71,7 @@ export function SwapCard(): React.ReactNode {
         } catch (err) {
             console.error("Swap error:", err);
             setStatus(
-                (err instanceof Error ? err.message : String(err)).slice(
-                    0,
-                    120,
-                ),
+                (err instanceof Error ? err.message : String(err)).slice(0, 120)
             );
         } finally {
             setBusy(false);
@@ -212,16 +205,33 @@ export function SwapCard(): React.ReactNode {
                                 Exchange Rate
                             </span>
                             <span className="font-mono text-slate-600">
-                                1 {tokenIn === 0 ? "TA" : "TB"} = 2.0000{" "}
+                                1 {tokenIn === 0 ? "TA" : "TB"} = {EXCHANGE_RATE}{" "}
                                 {tokenIn === 0 ? "TB" : "TA"}
                             </span>
                         </div>
-                        <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between">
+                        <div className="flex items-center justify-between">
                             <span className="text-slate-500 font-medium">
                                 Slippage Tolerance
                             </span>
-                            <span className="text-teal font-bold uppercase tracking-tight">
-                                0.5%
+                            <div className="flex items-center gap-2">
+                                <select
+                                    value={slippageTolerance}
+                                    onChange={(e) => setSlippageTolerance(e.target.value)}
+                                    className="text-teal font-bold uppercase tracking-tight bg-white px-2 py-0.5 rounded-md border border-slate-100 shadow-sm text-xs"
+                                >
+                                    <option value="0.1">0.1%</option>
+                                    <option value="0.5">0.5%</option>
+                                    <option value="1.0">1.0%</option>
+                                    <option value="2.0">2.0%</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between">
+                            <span className="text-slate-500 font-medium">
+                                Minimum Received
+                            </span>
+                            <span className="font-mono text-slate-600 text-teal">
+                                {fmt(calculateMinimumOut(estimatedOut, slippageTolerance))}
                             </span>
                         </div>
                     </div>

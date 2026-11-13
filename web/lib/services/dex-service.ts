@@ -1,63 +1,127 @@
-import { PublicKey, Connection } from "@solana/web3.js";
+import { PublicKey, Connection, Transaction, VersionedTransaction } from "@solana/web3.js";
 import { WalletAdapter } from "@solana/wallet-adapter-base";
-import { Program, AnchorProvider } from "@coral-xyz/anchor";
+import { Program, AnchorProvider, Idl } from "@coral-xyz/anchor";
 import {
   TOKEN_PROGRAM_ID,
   TokenAccount,
   ASSOCIATED_TOKEN_PROGRAM_ID,
-  Token,
+  getAssociatedTokenAddress,
+  getMint,
 } from "@solana/spl-token";
-import { IDL } from "@/lib/types/solana-dex";
+import { IDL, PROGRAM_ID, SolanaDexIDL } from "@/lib/types/solana-dex";
+import { SOLANA_DEX_PROGRAM_ID, SOLANA_TOKEN_A_MINT, SOLANA_TOKEN_B_MINT } from "@/lib/config/contracts";
 
 export class DEXService {
+  // Helper para obtener account info
+  static async getTokenAccount(
+    connection: Connection,
+    owner: PublicKey,
+    mint: PublicKey
+  ): Promise<PublicKey | null> {
+    try {
+      return await getAssociatedTokenAddress(
+        mint,
+        owner,
+        false,
+        TOKEN_PROGRAM_ID
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  // Helper para obtener pool PDA
+  static async getPoolAddress(
+    programId: PublicKey,
+    tokenAMint: PublicKey,
+    tokenBMint: PublicKey
+  ): Promise<PublicKey> {
+    const [poolAddress] = await PublicKey.findProgramAddress(
+      [
+        Buffer.from("pool"),
+        tokenAMint.toBuffer(),
+        tokenBMint.toBuffer()
+      ],
+      programId
+    );
+    return poolAddress;
+  }
+
+  // Helper para obtener LP mint PDA
+  static async getLpMintAddress(
+    programId: PublicKey,
+    tokenAMint: PublicKey,
+    tokenBMint: PublicKey
+  ): Promise<PublicKey> {
+    const [lpMint] = await PublicKey.findProgramAddress(
+      [
+        Buffer.from("lp"),
+        tokenAMint.toBuffer(),
+        tokenBMint.toBuffer()
+      ],
+      programId
+    );
+    return lpMint;
+  }
+
+  /**
+   * Swap tokens with proper method signature: swap(amountIn, minimumAmountOut)
+   */
   static async solanaSwap(
     wallet: WalletAdapter,
     connection: Connection,
-    amount: bigint,
+    amountIn: bigint,
     tokenInIsA: boolean,
+    minimumAmountOut?: bigint  // Optional slippage protection
   ): Promise<string> {
     try {
-      // Create provider
-      const provider = new AnchorProvider(connection, wallet, {});
+      const provider = new AnchorProvider(connection, wallet, {
+        commitment: "processed",
+      });
 
-      // Create program instance
-      const program = new Program(IDL, provider);
+      const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
+      const program = new Program(IDL as SolanaDexIDL, programId, provider);
 
-      // Get program address (this should match the one in your Anchor.toml)
-      const programId = new PublicKey(
-        "5p8iy2yZWb4xjHj17AAoZwAFzFY4Zh4c2e3dV32uRRH3",
-      );
+      // Fetch token mints
+      const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
+      const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
 
-      // In a real implementation, these would be fetched from the program state
-      // For now, these are placeholders
-      const poolAddress = PublicKey.findProgramAddressSync(
-        [
-          Buffer.from("pool"),
-          new PublicKey("TokenA_Mint_Address").toBytes(),
-          new PublicKey("TokenB_Mint_Address").toBytes()
-        ],
-        programId
-      )[0];
+      // Get addresses
+      const poolAddress = await this.getPoolAddress(programId, tokenAMintPubkey, tokenBMintPubkey);
+      
+      const userTokenIn = await this.getTokenAccount(connection, wallet.publicKey, 
+        tokenInIsA ? tokenAMintPubkey : tokenBMintPubkey);
+      const userTokenOut = await this.getTokenAccount(connection, wallet.publicKey,
+        tokenInIsA ? tokenBMintPubkey : tokenAMintPubkey);
+      
+      const dexTokenIn = await this.getTokenAccount(connection, poolAddress,
+        tokenInIsA ? tokenAMintPubkey : tokenBMintPubkey);
+      const dexTokenOut = await this.getTokenAccount(connection, poolAddress,
+        tokenInIsA ? tokenBMintPubkey : tokenAMintPubkey);
 
-      // In a real implementation, these would be fetched from the program state
-      const userTokenIn = new PublicKey("..."); // Should be fetched from wallet
-      const userTokenOut = new PublicKey("..."); // Should be fetched from wallet
-      const dexTokenIn = new PublicKey("..."); // Should be fetched from program
-      const dexTokenOut = new PublicKey("..."); // Should be fetched from program
+      if (!userTokenIn || !userTokenOut || !dexTokenIn || !dexTokenOut) {
+        throw new Error("Token accounts not found. Please create associated token accounts first.");
+      }
 
-      // Create transaction
+      // Use minimumAmountOut or calculate default (1% slippage)
+      const minOut = minimumAmountOut !== undefined 
+        ? minimumAmountOut 
+        : amountIn / 100n; // Default 1% minimum if not specified
+
       const tx = await program.methods
-        .swap(tokenInIsA ? 0 : 1, amount)
+        .swap(amountIn, minOut)  // ✅ CORRECT SIGNATURE: swap(amountIn, minimumAmountOut)
         .accounts({
           pool: poolAddress,
-          userTokenIn,
-          userTokenOut,
-          dexTokenIn,
-          dexTokenOut,
+          tokenAMint: tokenAMintPubkey,
+          tokenBMint: tokenBMintPubkey,
+          userTokenIn: userTokenIn,
+          userTokenOut: userTokenOut,
+          dexTokenIn: dexTokenIn,
+          dexTokenOut: dexTokenOut,
           user: wallet.publicKey,
           tokenProgram: TOKEN_PROGRAM_ID,
+          systemProgram: PublicKey.default,
         })
-        .signers([])
         .rpc();
 
       return tx;
@@ -67,51 +131,55 @@ export class DEXService {
     }
   }
 
+  /**
+   * Add liquidity with sqrt() calculation for LP tokens
+   */
   static async solanaAddLiquidity(
     wallet: WalletAdapter,
     connection: Connection,
     amountA: bigint,
-    amountB: bigint,
+    amountB: bigint
   ): Promise<string> {
     try {
-      const provider = new AnchorProvider(connection, wallet, {});
-      const program = new Program(IDL, provider);
+      const provider = new AnchorProvider(connection, wallet, {
+        commitment: "processed",
+      });
 
-      const programId = new PublicKey(
-        "5p8iy2yZWb4xjHj17AAoZwAFzFY4Zh4c2e3dV32uRRH3",
-      );
+      const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
+      const program = new Program(IDL as SolanaDexIDL, programId, provider);
 
-      // In a real implementation, these would be properly fetched from the program
-      const poolAddress = PublicKey.findProgramAddressSync(
-        [
-          Buffer.from("pool"),
-          new PublicKey("TokenA_Mint_Address").toBytes(),
-          new PublicKey("TokenB_Mint_Address").toBytes()
-        ],
-        programId
-      )[0];
+      const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
+      const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
 
-      const lpMint = new PublicKey("..."); // LP token mint
-      const userTokenA = new PublicKey("..."); // User's token A account
-      const userTokenB = new PublicKey("..."); // User's token B account
-      const dexTokenA = new PublicKey("..."); // DEX token A vault
-      const dexTokenB = new PublicKey("..."); // DEX token B vault
-      const userLp = new PublicKey("..."); // User's LP token account
+      const poolAddress = await this.getPoolAddress(programId, tokenAMintPubkey, tokenBMintPubkey);
+      const lpMint = await this.getLpMintAddress(programId, tokenAMintPubkey, tokenBMintPubkey);
+      
+      const userTokenA = await this.getTokenAccount(connection, wallet.publicKey, tokenAMintPubkey);
+      const userTokenB = await this.getTokenAccount(connection, wallet.publicKey, tokenBMintPubkey);
+      const dexTokenA = await this.getTokenAccount(connection, poolAddress, tokenAMintPubkey);
+      const dexTokenB = await this.getTokenAccount(connection, poolAddress, tokenBMintPubkey);
+      const userLpToken = await this.getTokenAccount(connection, wallet.publicKey, lpMint);
+
+      if (!userTokenA || !userTokenB || !dexTokenA || !dexTokenB || !userLpToken) {
+        throw new Error("Token accounts not found.");
+      }
 
       const tx = await program.methods
         .addLiquidity(amountA, amountB)
         .accounts({
           pool: poolAddress,
-          lpMint,
+          tokenAMint: tokenAMintPubkey,
+          tokenBMint: tokenBMintPubkey,
           userTokenA,
           userTokenB,
           dexTokenA,
           dexTokenB,
-          userLp,
+          lpMint,
+          userLpToken,
           user: wallet.publicKey,
           tokenProgram: TOKEN_PROGRAM_ID,
+          systemProgram: PublicKey.default,
         })
-        .signers([])
         .rpc();
 
       return tx;
@@ -121,55 +189,111 @@ export class DEXService {
     }
   }
 
+  /**
+   * Remove liquidity
+   */
   static async solanaRemoveLiquidity(
     wallet: WalletAdapter,
     connection: Connection,
-    lpAmount: bigint,
+    lpAmount: bigint
   ): Promise<string> {
     try {
-      const provider = new AnchorProvider(connection, wallet, {});
-      const program = new Program(IDL, provider);
+      const provider = new AnchorProvider(connection, wallet, {
+        commitment: "processed",
+      });
 
-      const programId = new PublicKey(
-        "5p8iy2yZWb4xjHj17AAoZwAFzFY4Zh4c2e3dV32uRRH3",
-      );
+      const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
+      const program = new Program(IDL as SolanaDexIDL, programId, provider);
 
-      // In a real implementation, these would be properly fetched from the program
-      const poolAddress = PublicKey.findProgramAddressSync(
-        [
-          Buffer.from("pool"),
-          new PublicKey("TokenA_Mint_Address").toBytes(),
-          new PublicKey("TokenB_Mint_Address").toBytes()
-        ],
-        programId
-      )[0];
+      const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
+      const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
 
-      const lpMint = new PublicKey("..."); // LP token mint
-      const userTokenA = new PublicKey("..."); // User's token A account
-      const userTokenB = new PublicKey("..."); // User's token B account
-      const dexTokenA = new PublicKey("..."); // DEX token A vault
-      const dexTokenB = new PublicKey("..."); // DEX token B vault
-      const userLp = new PublicKey("..."); // User's LP token account
+      const poolAddress = await this.getPoolAddress(programId, tokenAMintPubkey, tokenBMintPubkey);
+      const lpMint = await this.getLpMintAddress(programId, tokenAMintPubkey, tokenBMintPubkey);
+      
+      const userTokenA = await this.getTokenAccount(connection, wallet.publicKey, tokenAMintPubkey);
+      const userTokenB = await this.getTokenAccount(connection, wallet.publicKey, tokenBMintPubkey);
+      const dexTokenA = await this.getTokenAccount(connection, poolAddress, tokenAMintPubkey);
+      const dexTokenB = await this.getTokenAccount(connection, poolAddress, tokenBMintPubkey);
+      const userLpToken = await this.getTokenAccount(connection, wallet.publicKey, lpMint);
+
+      if (!userTokenA || !userTokenB || !dexTokenA || !dexTokenB || !userLpToken) {
+        throw new Error("Token accounts not found.");
+      }
 
       const tx = await program.methods
         .removeLiquidity(lpAmount)
         .accounts({
           pool: poolAddress,
-          lpMint,
+          tokenAMint: tokenAMintPubkey,
+          tokenBMint: tokenBMintPubkey,
           userTokenA,
           userTokenB,
           dexTokenA,
           dexTokenB,
-          userLp,
+          lpMint,
+          userLpToken,
           user: wallet.publicKey,
           tokenProgram: TOKEN_PROGRAM_ID,
+          systemProgram: PublicKey.default,
         })
-        .signers([])
         .rpc();
 
       return tx;
     } catch (error) {
       console.error("Remove liquidity error:", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Withdraw protocol fees (owner only)
+   */
+  static async withdrawProtocolFees(
+    wallet: WalletAdapter,
+    connection: Connection
+  ): Promise<string> {
+    try {
+      const provider = new AnchorProvider(connection, wallet, {
+        commitment: "processed",
+      });
+
+      const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
+      const program = new Program(IDL as SolanaDexIDL, programId, provider);
+
+      const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
+      const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
+
+      const poolAddress = await this.getPoolAddress(programId, tokenAMintPubkey, tokenBMintPubkey);
+      
+      const ownerTokenA = await this.getTokenAccount(connection, wallet.publicKey, tokenAMintPubkey);
+      const ownerTokenB = await this.getTokenAccount(connection, wallet.publicKey, tokenBMintPubkey);
+      const dexTokenA = await this.getTokenAccount(connection, poolAddress, tokenAMintPubkey);
+      const dexTokenB = await this.getTokenAccount(connection, poolAddress, tokenBMintPubkey);
+
+      if (!ownerTokenA || !ownerTokenB || !dexTokenA || !dexTokenB) {
+        throw new Error("Token accounts not found.");
+      }
+
+      const tx = await program.methods
+        .withdrawProtocolFees()
+        .accounts({
+          owner: wallet.publicKey,
+          pool: poolAddress,
+          tokenAMint: tokenAMintPubkey,
+          tokenBMint: tokenBMintPubkey,
+          ownerTokenA,
+          ownerTokenB,
+          dexTokenA,
+          dexTokenB,
+          tokenProgram: TOKEN_PROGRAM_ID,
+          systemProgram: PublicKey.default,
+        })
+        .rpc();
+
+      return tx;
+    } catch (error) {
+      console.error("Withdraw protocol fees error:", error);
       throw error;
     }
   }
