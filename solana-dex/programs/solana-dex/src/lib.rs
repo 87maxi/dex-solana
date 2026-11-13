@@ -1,10 +1,8 @@
 use anchor_lang::prelude::*;
-use anchor_spl::{
-    token::{self, TokenAccount, Token, Transfer, Mint},
-};
+use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 
 // This should match exactly with the program ID in Anchor.toml
-declare_id!("3eKDocDuxYA41DLFSKM3nKLjGhrfYpCRoUsCJmXSCVvy");
+declare_id!("HCW6CRJ7goc6Habhabj2SBAa4nBbzP9HuHAh3UVZLSow");
 
 #[program]
 pub mod solana_dex {
@@ -13,7 +11,7 @@ pub mod solana_dex {
     pub fn initialize_pool(
         ctx: Context<InitializePool>,
         token_a_amount: u64,
-        token_b_amount: u64
+        token_b_amount: u64,
     ) -> Result<()> {
         let pool = &mut ctx.accounts.pool;
         require!(!pool.is_initialized, ErrorCode::PoolAlreadyInitialized);
@@ -24,14 +22,15 @@ pub mod solana_dex {
         pool.authority = ctx.accounts.authority.key();
         pool.is_initialized = true;
 
+        // Initialize new fields (NUEVO - Fase 1.1)
+        pool.protocol_fee_a = 0;
+        pool.protocol_fee_b = 0;
+        pool.total_lp_supply = 0;
+
         Ok(())
     }
 
-    pub fn swap(
-        ctx: Context<Swap>,
-        amount_in: u64,
-        minimum_amount_out: u64
-    ) -> Result<u64> {
+    pub fn swap(ctx: Context<Swap>, amount_in: u64, minimum_amount_out: u64) -> Result<u64> {
         // Calculate swap amount with 0.3% fee
         let amount_out = calculate_swap_amount(
             ctx.accounts.pool.token_a_reserve,
@@ -40,7 +39,10 @@ pub mod solana_dex {
         )?;
 
         // Check minimum amount out
-        require!(amount_out >= minimum_amount_out, ErrorCode::SlippageExceeded);
+        require!(
+            amount_out >= minimum_amount_out,
+            ErrorCode::SlippageExceeded
+        );
 
         // Transfer tokens from user to pool
         let cpi_accounts = Transfer {
@@ -63,8 +65,18 @@ pub mod solana_dex {
         token::transfer(cpi_ctx, amount_out)?;
 
         // Update reserves
-        ctx.accounts.pool.token_a_reserve = ctx.accounts.pool.token_a_reserve.checked_add(amount_in).unwrap();
-        ctx.accounts.pool.token_b_reserve = ctx.accounts.pool.token_b_reserve.checked_sub(amount_out).unwrap();
+        ctx.accounts.pool.token_a_reserve = ctx
+            .accounts
+            .pool
+            .token_a_reserve
+            .checked_add(amount_in)
+            .unwrap();
+        ctx.accounts.pool.token_b_reserve = ctx
+            .accounts
+            .pool
+            .token_b_reserve
+            .checked_sub(amount_out)
+            .unwrap();
 
         Ok(amount_out)
     }
@@ -72,7 +84,7 @@ pub mod solana_dex {
     pub fn add_liquidity(
         ctx: Context<AddLiquidity>,
         token_a_amount: u64,
-        token_b_amount: u64
+        token_b_amount: u64,
     ) -> Result<()> {
         // Calculate LP tokens to mint
         let total_supply = ctx.accounts.lp_mint.supply;
@@ -116,24 +128,37 @@ pub mod solana_dex {
         token::transfer(cpi_ctx, token_b_amount)?;
 
         // Update reserves
-        ctx.accounts.pool.token_a_reserve = ctx.accounts.pool.token_a_reserve.checked_add(token_a_amount).unwrap();
-        ctx.accounts.pool.token_b_reserve = ctx.accounts.pool.token_b_reserve.checked_add(token_b_amount).unwrap();
+        ctx.accounts.pool.token_a_reserve = ctx
+            .accounts
+            .pool
+            .token_a_reserve
+            .checked_add(token_a_amount)
+            .unwrap();
+        ctx.accounts.pool.token_b_reserve = ctx
+            .accounts
+            .pool
+            .token_b_reserve
+            .checked_add(token_b_amount)
+            .unwrap();
 
         Ok(())
     }
 
-    pub fn remove_liquidity(
-        ctx: Context<RemoveLiquidity>,
-        lp_amount: u64
-    ) -> Result<()> {
+    pub fn remove_liquidity(ctx: Context<RemoveLiquidity>, lp_amount: u64) -> Result<()> {
         // Calculate amounts to return
-        let token_a_amount = ctx.accounts.pool.token_a_reserve
+        let token_a_amount = ctx
+            .accounts
+            .pool
+            .token_a_reserve
             .checked_mul(lp_amount)
             .unwrap()
             .checked_div(ctx.accounts.lp_mint.supply)
             .unwrap();
 
-        let token_b_amount = ctx.accounts.pool.token_b_reserve
+        let token_b_amount = ctx
+            .accounts
+            .pool
+            .token_b_reserve
             .checked_mul(lp_amount)
             .unwrap()
             .checked_div(ctx.accounts.lp_mint.supply)
@@ -169,8 +194,18 @@ pub mod solana_dex {
         token::transfer(cpi_ctx, token_b_amount)?;
 
         // Update reserves
-        ctx.accounts.pool.token_a_reserve = ctx.accounts.pool.token_a_reserve.checked_sub(token_a_amount).unwrap();
-        ctx.accounts.pool.token_b_reserve = ctx.accounts.pool.token_b_reserve.checked_sub(token_b_amount).unwrap();
+        ctx.accounts.pool.token_a_reserve = ctx
+            .accounts
+            .pool
+            .token_a_reserve
+            .checked_sub(token_a_amount)
+            .unwrap();
+        ctx.accounts.pool.token_b_reserve = ctx
+            .accounts
+            .pool
+            .token_b_reserve
+            .checked_sub(token_b_amount)
+            .unwrap();
 
         Ok(())
     }
@@ -181,7 +216,19 @@ pub struct InitializePool<'info> {
     #[account(
         init,
         payer = authority,
-        space = 8 + 32 + 32 + 8 + 8 + 32 + 32 + 32,
+        space = 8 + 32 + 32 + 8 + 8 + 32 + 1 + 32 + 32 + 8 + 7, // 190 bytes total
+        // Breakdown:
+        // 8 = discriminator
+        // 32 = token_a_mint
+        // 32 = token_b_mint
+        // 8 = token_a_reserve
+        // 8 = token_b_reserve
+        // 32 = authority
+        // 1 = is_initialized
+        // 32 = protocol_fee_a (NUEVO)
+        // 32 = protocol_fee_b (NUEVO)
+        // 8 = total_lp_supply (NUEVO)
+        // 7 = padding for 8-byte alignment
         seeds = [b"pool", token_a_mint.key().as_ref(), token_b_mint.key().as_ref()],
         bump
     )]
@@ -280,15 +327,24 @@ pub struct RemoveLiquidity<'info> {
 
 #[account]
 pub struct Pool {
-    pub token_a_mint: Pubkey,
-    pub token_b_mint: Pubkey,
-    pub token_a_reserve: u64,
-    pub token_b_reserve: u64,
-    pub authority: Pubkey,
-    pub is_initialized: bool,
+    pub token_a_mint: Pubkey, // 32 bytes
+    pub token_b_mint: Pubkey, // 32 bytes
+    pub token_a_reserve: u64, // 8 bytes
+    pub token_b_reserve: u64, // 8 bytes
+    pub authority: Pubkey,    // 32 bytes
+    pub is_initialized: bool, // 1 byte
+    pub protocol_fee_a: u64,  // 32 bytes (NUEVO - Fase 1.1)
+    pub protocol_fee_b: u64,  // 32 bytes (NUEVO - Fase 1.1)
+    pub total_lp_supply: u64, // 8 bytes (NUEVO - Fase 1.1)
+                              // Padding: 7 bytes para alignment a 8 bytes
+                              // Total: 175 bytes + discriminator (8) + padding (7) = 190 bytes
 }
 
-fn calculate_swap_amount(token_a_reserve: u64, token_b_reserve: u64, amount_in: u64) -> Result<u64> {
+fn calculate_swap_amount(
+    token_a_reserve: u64,
+    token_b_reserve: u64,
+    amount_in: u64,
+) -> Result<u64> {
     // Constant product formula with 0.3% fee
     // x * y = k
     // After swap: (x + amount_in) * (y - amount_out) = k
@@ -304,12 +360,8 @@ fn calculate_swap_amount(token_a_reserve: u64, token_b_reserve: u64, amount_in: 
         .checked_div(fee_denominator)
         .unwrap();
 
-    let numerator = amount_in_with_fee
-        .checked_mul(token_b_reserve)
-        .unwrap();
-    let denominator = token_a_reserve
-        .checked_add(amount_in_with_fee)
-        .unwrap();
+    let numerator = amount_in_with_fee.checked_mul(token_b_reserve).unwrap();
+    let denominator = token_a_reserve.checked_add(amount_in_with_fee).unwrap();
 
     Ok(numerator.checked_div(denominator).unwrap())
 }
