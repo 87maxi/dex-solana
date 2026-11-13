@@ -126,17 +126,40 @@ pub mod solana_dex {
         token_a_amount: u64,
         token_b_amount: u64,
     ) -> Result<()> {
-        // Calculate LP tokens to mint
+        // Calculate LP tokens to mint (Fase 3.2)
         let total_supply = ctx.accounts.lp_mint.supply;
+
         let lp_tokens_to_mint = if total_supply == 0 {
-            token_a_amount
+            // First liquidity: use sqrt() for fair calculation
+            // Formula: sqrt(token_a * token_b) ensures fair representation
+            sqrt(token_a_amount.checked_mul(token_b_amount).unwrap())
+                .ok_or(ErrorCode::InvalidPool)?
         } else {
-            token_a_amount
+            // Subsequent liquidity: proportional to reserves
+            let from_a = token_a_amount
                 .checked_mul(total_supply)
                 .unwrap()
                 .checked_div(ctx.accounts.pool.token_a_reserve)
+                .unwrap();
+
+            let from_b = token_b_amount
+                .checked_mul(total_supply)
                 .unwrap()
+                .checked_div(ctx.accounts.pool.token_b_reserve)
+                .unwrap();
+
+            std::cmp::min(from_a, from_b)
         };
+
+        require!(lp_tokens_to_mint > 0, ErrorCode::InvalidPool);
+
+        // Update total_lp_supply in pool (NUEVO - Fase 3.2)
+        ctx.accounts.pool.total_lp_supply = ctx
+            .accounts
+            .pool
+            .total_lp_supply
+            .checked_add(lp_tokens_to_mint)
+            .ok_or(ErrorCode::ArithmeticOverflow)?;
 
         // Mint LP tokens to user
         let cpi_accounts = token::MintTo {
