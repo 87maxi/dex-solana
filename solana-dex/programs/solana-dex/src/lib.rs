@@ -1,6 +1,10 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 
+// Fee module for protocol and LP fee calculations
+mod fees;
+use fees::FeeBreakdown;
+
 // This should match exactly with the program ID in Anchor.toml
 declare_id!("HCW6CRJ7goc6Habhabj2SBAa4nBbzP9HuHAh3UVZLSow");
 
@@ -31,11 +35,21 @@ pub mod solana_dex {
     }
 
     pub fn swap(ctx: Context<Swap>, amount_in: u64, minimum_amount_out: u64) -> Result<u64> {
-        // Calculate swap amount with 0.3% fee
+        // Calculate fee breakdown: 0.3% total = 0.1% protocol + 0.2% LP (Fase 2.2)
+        let fee_breakdown = FeeBreakdown::calculate_from_input(amount_in);
+        let total_fee = fee_breakdown.total_fee;
+        let protocol_fee = fee_breakdown.protocol_fee;
+        let lp_fee = fee_breakdown.pool_fee;
+
+        // Calculate amount_out using amount_in - total_fee
+        let amount_in_after_fee = amount_in
+            .checked_sub(total_fee)
+            .ok_or(ErrorCode::ArithmeticOverflow)?;
+
         let amount_out = calculate_swap_amount(
             ctx.accounts.pool.token_a_reserve,
             ctx.accounts.pool.token_b_reserve,
-            amount_in,
+            amount_in_after_fee,
         )?;
 
         // Check minimum amount out
@@ -44,7 +58,24 @@ pub mod solana_dex {
             ErrorCode::SlippageExceeded
         );
 
-        // Transfer tokens from user to pool
+        // Accumulate protocol fees in pool (Fase 2.2)
+        if ctx.accounts.token_a_mint.key() == ctx.accounts.pool.token_a_mint {
+            ctx.accounts.pool.protocol_fee_a = ctx
+                .accounts
+                .pool
+                .protocol_fee_a
+                .checked_add(protocol_fee)
+                .ok_or(ErrorCode::ArithmeticOverflow)?;
+        } else {
+            ctx.accounts.pool.protocol_fee_b = ctx
+                .accounts
+                .pool
+                .protocol_fee_b
+                .checked_add(protocol_fee)
+                .ok_or(ErrorCode::ArithmeticOverflow)?;
+        }
+
+        // Transfer tokens from user to pool (full amount_in)
         let cpi_accounts = Transfer {
             from: ctx.accounts.user_token_in.to_account_info(),
             to: ctx.accounts.dex_token_in.to_account_info(),
@@ -64,7 +95,8 @@ pub mod solana_dex {
         let cpi_ctx = CpiContext::new(cpi_program, cpi_accounts);
         token::transfer(cpi_ctx, amount_out)?;
 
-        // Update reserves
+        // Update reserves: add amount_in (full), subtract amount_out
+        // LP fees (0.2%) stay in reserves, protocol fees (0.1%) tracked separately
         ctx.accounts.pool.token_a_reserve = ctx
             .accounts
             .pool
@@ -77,6 +109,14 @@ pub mod solana_dex {
             .token_b_reserve
             .checked_sub(amount_out)
             .unwrap();
+
+        msg!(
+            "Swap: amount_in={}, amount_out={}, protocol_fee={}, lp_fee={}",
+            amount_in,
+            amount_out,
+            protocol_fee,
+            lp_fee
+        );
 
         Ok(amount_out)
     }
@@ -374,4 +414,10 @@ pub enum ErrorCode {
     InvalidPool,
     #[msg("Pool already initialized")]
     PoolAlreadyInitialized,
+    #[msg("Arithmetic overflow")]
+    ArithmeticOverflow,
+    #[msg("No fees to withdraw")]
+    NoFeesToWithdraw,
+    #[msg("Unauthorized")]
+    Unauthorized,
 }
