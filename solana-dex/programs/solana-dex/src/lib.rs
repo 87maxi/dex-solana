@@ -249,6 +249,70 @@ pub mod solana_dex {
 
         Ok(())
     }
+
+    /// Withdraw accumulated protocol fees (Fase 2.3)
+    ///
+    /// Only the pool authority can withdraw fees.
+    /// Fees are transferred from dex vaults to owner's token accounts.
+    ///
+    /// # Arguments
+    /// * `ctx` - WithdrawProtocolFees context with all required accounts
+    ///
+    /// # Errors
+    /// * `PoolNotInitialized` - If pool is not initialized
+    /// * `Unauthorized` - If signer is not pool authority
+    /// * `NoFeesToWithdraw` - If no fees are accumulated
+    pub fn withdraw_protocol_fees(ctx: Context<WithdrawProtocolFees>) -> Result<()> {
+        let pool = &ctx.accounts.pool;
+
+        // Verify pool is initialized
+        require!(pool.is_initialized, ErrorCode::PoolAlreadyInitialized);
+
+        // Verify owner is pool authority
+        require!(
+            pool.authority == ctx.accounts.owner.key(),
+            ErrorCode::Unauthorized
+        );
+
+        // Get fee amounts
+        let fee_a = ctx.accounts.pool.protocol_fee_a;
+        let fee_b = ctx.accounts.pool.protocol_fee_b;
+
+        // Require at least one fee type to have amount
+        require!(fee_a > 0 || fee_b > 0, ErrorCode::NoFeesToWithdraw);
+
+        // Reset fees to 0
+        ctx.accounts.pool.protocol_fee_a = 0;
+        ctx.accounts.pool.protocol_fee_b = 0;
+
+        // Transfer token A fees (if any)
+        if fee_a > 0 {
+            let cpi_accounts = Transfer {
+                from: ctx.accounts.dex_token_a.to_account_info(),
+                to: ctx.accounts.owner_token_a.to_account_info(),
+                authority: ctx.accounts.pool.to_account_info(),
+            };
+            let cpi_ctx =
+                CpiContext::new(ctx.accounts.token_program.to_account_info(), cpi_accounts);
+            token::transfer(cpi_ctx, fee_a)?;
+        }
+
+        // Transfer token B fees (if any)
+        if fee_b > 0 {
+            let cpi_accounts = Transfer {
+                from: ctx.accounts.dex_token_b.to_account_info(),
+                to: ctx.accounts.owner_token_b.to_account_info(),
+                authority: ctx.accounts.pool.to_account_info(),
+            };
+            let cpi_ctx =
+                CpiContext::new(ctx.accounts.token_program.to_account_info(), cpi_accounts);
+            token::transfer(cpi_ctx, fee_b)?;
+        }
+
+        msg!("Protocol fees withdrawn: fee_a={}, fee_b={}", fee_a, fee_b);
+
+        Ok(())
+    }
 }
 
 #[derive(Accounts)]
@@ -404,6 +468,50 @@ fn calculate_swap_amount(
     let denominator = token_a_reserve.checked_add(amount_in_with_fee).unwrap();
 
     Ok(numerator.checked_div(denominator).unwrap())
+}
+
+/// Context for withdrawing protocol fees
+#[derive(Accounts)]
+pub struct WithdrawProtocolFees<'info> {
+    /// Owner/signer withdrawing fees
+    #[account(mut)]
+    pub owner: Signer<'info>,
+
+    /// Pool account containing fee balances
+    #[account(
+        mut,
+        seeds = [b"pool", token_a_mint.key().as_ref(), token_b_mint.key().as_ref()],
+        bump
+    )]
+    pub pool: Account<'info, Pool>,
+
+    /// Token A mint
+    pub token_a_mint: Account<'info, Mint>,
+
+    /// Token B mint
+    pub token_b_mint: Account<'info, Mint>,
+
+    /// User's token A account (to receive fees)
+    #[account(mut)]
+    pub owner_token_a: Account<'info, TokenAccount>,
+
+    /// User's token B account (to receive fees)
+    #[account(mut)]
+    pub owner_token_b: Account<'info, TokenAccount>,
+
+    /// DEX vault for token A (source of fees)
+    #[account(mut)]
+    pub dex_token_a: Account<'info, TokenAccount>,
+
+    /// DEX vault for token B (source of fees)
+    #[account(mut)]
+    pub dex_token_b: Account<'info, TokenAccount>,
+
+    /// Token program for CPI
+    pub token_program: Program<'info, Token>,
+
+    /// System program (required by Anchor)
+    pub system_program: Program<'info, System>,
 }
 
 #[error_code]
