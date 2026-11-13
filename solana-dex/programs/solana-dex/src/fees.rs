@@ -13,11 +13,12 @@ pub const TOTAL_FEE_RATE: u64 = 30;
 /// Protocol fee rate: 10/10000 = 0.1%
 pub const PROTOCOL_FEE_RATE: u64 = 10;
 
-/// LP fee rate: 20/10000 = 0.2%
+/// LP fee rate: 20/10000 = 0.2% (FUTURE USE)
+#[allow(dead_code)]
 pub const LP_FEE_RATE: u64 = 20;
 
 /// Breakdown of fees from total
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug, PartialEq)]
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug, PartialEq, Default)]
 pub struct FeeBreakdown {
     /// Total fee amount (0.3%)
     pub total_fee: u64,
@@ -26,6 +27,9 @@ pub struct FeeBreakdown {
     /// LP fee amount (0.2%)
     pub pool_fee: u64,
 }
+
+// Allow unused constants for future use (FeeBreakdown implementation)
+#[allow(dead_code)]
 
 impl FeeBreakdown {
     /// Calculate fees based on input amount
@@ -55,8 +59,8 @@ impl FeeBreakdown {
         }
     }
 
-    /// Calculate fees based on output amount
-    /// Used for reverse calculations
+    /// Calculate fees based on output amount (FUTURE USE)
+    #[allow(dead_code)]
     pub fn calculate_from_output(amount_out: u64) -> Self {
         let total_fee = (amount_out * TOTAL_FEE_RATE) / FEE_DENOMINATOR;
         let protocol_fee = (total_fee * PROTOCOL_FEE_RATE) / TOTAL_FEE_RATE;
@@ -69,12 +73,14 @@ impl FeeBreakdown {
         }
     }
 
-    /// Get protocol fee from total fee amount
+    /// Get protocol fee from total fee amount (FUTURE USE)
+    #[allow(dead_code)]
     pub fn protocol_from_total(total_fee: u64) -> u64 {
         (total_fee * PROTOCOL_FEE_RATE) / TOTAL_FEE_RATE
     }
 
-    /// Get LP fee from total fee amount
+    /// Get LP fee from total fee amount (FUTURE USE)
+    #[allow(dead_code)]
     pub fn lp_from_total(total_fee: u64) -> u64 {
         total_fee - Self::protocol_from_total(total_fee)
     }
