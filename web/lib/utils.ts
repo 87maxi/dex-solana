@@ -4,13 +4,23 @@
 // Shared utility functions for the DEX application
 // =============================================================================
 
+import { type ClassValue, clsx } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+/**
+ * Merge Tailwind classes with clsx for conditional styling
+ */
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
 /**
  * Format a bigint amount with decimals
- * 
+ *
  * @param amount - Amount in smallest units (e.g., lamports, or token with 6 decimals)
  * @param decimals - Number of decimals (default: 6)
  * @returns Formatted string representation
- * 
+ *
  * @example
  * fmt(1000000n) // "1.000000"
  * fmt(1234567n) // "1.234567"

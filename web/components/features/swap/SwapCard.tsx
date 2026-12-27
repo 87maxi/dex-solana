@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useAgnosticWallet } from "@/providers/AgnosticWalletProvider";
@@ -17,6 +17,7 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
 import { IDL } from "@/lib/types/solana-dex";
 import { Program, AnchorProvider } from "@coral-xyz/anchor";
+import { motion, AnimatePresence } from "framer-motion";
 
 interface TokenBalance {
   tokenA: bigint;
@@ -24,11 +25,29 @@ interface TokenBalance {
   lpTokens: bigint;
 }
 
+// Token info constants
+const TOKEN_INFO = {
+  A: {
+    mint: SOLANA_TOKEN_A_MINT,
+    symbol: "TA",
+    color: "bg-teal",
+    textColor: "text-teal",
+    lightColor: "bg-teal-50",
+  },
+  B: {
+    mint: SOLANA_TOKEN_B_MINT,
+    symbol: "TB",
+    color: "bg-indigo-500",
+    textColor: "text-indigo-600",
+    lightColor: "bg-indigo-50",
+  },
+};
+
 export function SwapCard(): React.ReactNode {
   const { isConnected } = useAgnosticWallet();
   const { wallet } = useWallet();
   const { connection } = useConnection();
-  
+
   const [tokenIn, setTokenIn] = useState(0); // 0 = Token A, 1 = Token B
   const [amount, setAmount] = useState("");
   const [slippageTolerance, setSlippageTolerance] = useState(
@@ -36,27 +55,31 @@ export function SwapCard(): React.ReactNode {
   );
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
-  
+
   // Real balances from blockchain
   const [balances, setBalances] = useState<TokenBalance>({
     tokenA: 0n,
     tokenB: 0n,
     lpTokens: 0n,
   });
-  
+
   // Pool data for swap calculation
   const [poolData, setPoolData] = useState({
     tokenAReserve: 0n,
     tokenBReserve: 0n,
     currentPrice: 0,
   });
-  
+
   // Swap estimation
   const [swapEstimate, setSwapEstimate] = useState<{
     estimatedOut: bigint | undefined;
     priceImpact: number;
     fee: bigint;
   }>({ estimatedOut: undefined, priceImpact: 0, fee: 0n });
+
+  // Token info derived from tokenIn state
+  const currentTokenIn = useMemo(() => TOKEN_INFO[tokenIn === 0 ? "A" : "B"], [tokenIn]);
+  const currentTokenOut = useMemo(() => TOKEN_INFO[tokenIn === 0 ? "B" : "A"], [tokenIn]);
 
   // Fetch token balances
   useEffect(() => {
@@ -254,57 +277,130 @@ export function SwapCard(): React.ReactNode {
     }
   }
 
+  const parsedAmount = amount ? BigInt(Math.round(parseFloat(amount) * 1e6)) : 0n;
+
+  // Animation variants
+  const tokenButtonVariants = {
+    active: {
+      backgroundColor: "oklch(var(--background))",
+      color: "oklch(var(--teal))",
+      boxShadow: "0 0 0 1px oklch(var(--border-strong))",
+    },
+    inactive: {
+      backgroundColor: "transparent",
+      color: "oklch(var(--muted-foreground))",
+      boxShadow: "none",
+    },
+  };
+
   return (
-    <div className="card-glow rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xl shadow-slate-200/50">
+    <motion.div
+      className="card-glow rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xl shadow-slate-200/50"
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
+    >
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Swap</h2>
-          <p className="text-sm text-slate-500 mt-0.5">Trade tokens on Solana</p>
-        </div>
-        <div className="flex rounded-xl border border-slate-200 p-1 bg-slate-50/50">
-          <button
-            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all ${
-              tokenIn === 0
-                ? "bg-white text-teal shadow-sm border border-slate-100"
-                : "text-slate-400 hover:text-slate-600"
-            }`}
-            onClick={() => {
-              setTokenIn(0);
-              setAmount("");
-            }}
+          <motion.h2
+            className="text-xl font-bold text-slate-900 tracking-tight font-heading"
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.1 }}
           >
-            TA → TB
-          </button>
-          <button
-            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all ${
-              tokenIn === 1
-                ? "bg-white text-teal shadow-sm border border-slate-100"
-                : "text-slate-400 hover:text-slate-600"
-            }`}
-            onClick={() => {
-              setTokenIn(1);
-              setAmount("");
-            }}
+            Swap
+          </motion.h2>
+          <motion.p
+            className="text-sm text-slate-500 mt-0.5"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.15 }}
           >
-            TB → TA
-          </button>
+            Trade tokens on Solana
+          </motion.p>
         </div>
+        <motion.div
+          className="flex rounded-xl border border-slate-200 p-1 bg-slate-50/50"
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 0.2 }}
+        >
+          <AnimatePresence mode="popLayout">
+            <motion.button
+              key="A"
+              className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                tokenIn === 0
+                  ? "bg-white text-teal shadow-sm border border-slate-100"
+                  : "text-slate-400 hover:text-slate-600"
+              }`}
+              onClick={() => {
+                setTokenIn(0);
+                setAmount("");
+              }}
+              variants={tokenButtonVariants}
+              animate={tokenIn === 0 ? "active" : "inactive"}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+            >
+              TA → TB
+            </motion.button>
+            <motion.button
+              key="B"
+              className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                tokenIn === 1
+                  ? "bg-white text-teal shadow-sm border border-slate-100"
+                  : "text-slate-400 hover:text-slate-600"
+              }`}
+              onClick={() => {
+                setTokenIn(1);
+                setAmount("");
+              }}
+              variants={tokenButtonVariants}
+              animate={tokenIn === 1 ? "active" : "inactive"}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+            >
+              TB → TA
+            </motion.button>
+          </AnimatePresence>
+        </motion.div>
       </div>
 
       <div className="space-y-4">
-        <div className="group">
+        {/* Pay Section */}
+        <motion.div
+          className="group"
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ delay: 0.25 }}
+        >
           <div className="flex items-center justify-between mb-2 px-1">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+            <motion.span
+              className="text-xs font-bold text-slate-400 uppercase tracking-widest"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.3 }}
+            >
               You pay
-            </span>
-            <span className="text-xs font-medium text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+            </motion.span>
+            <motion.span
+              className="text-xs font-medium text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full"
+              initial={{ opacity: 0, y: -5 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.35 }}
+            >
               Balance:{" "}
               <span className="font-mono text-slate-600">
                 {tokenIn === 0 ? fmt(balances.tokenA) : fmt(balances.tokenB)}
               </span>
-            </span>
+            </motion.span>
           </div>
-          <div className="relative group/input">
+          <motion.div
+            className="relative group/input"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.4 }}
+          >
             <Input
               type="number"
               placeholder="0.00"
@@ -312,19 +408,45 @@ export function SwapCard(): React.ReactNode {
               onChange={(e) => setAmount(e.target.value)}
               className="font-mono text-xl h-16 pr-20 bg-slate-50 border-slate-100 rounded-2xl focus:bg-white focus:ring-4 focus:ring-teal/5 focus:border-teal/30 transition-all"
             />
-            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-100 shadow-sm">
-              <div className={`w-2 h-2 rounded-full ${tokenIn === 0 ? "bg-teal" : "bg-indigo-400"}`} />
+            <motion.div
+              className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-100 shadow-sm"
+              key={`token-badge-${tokenIn}`}
+              initial={{ opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -10 }}
+              transition={{ type: "spring", stiffness: 300, damping: 30 }}
+            >
+              <motion.div
+                className={`w-2 h-2 rounded-full ${currentTokenIn.color}`}
+                animate={{
+                  scale: [1, 1.2, 1],
+                }}
+                transition={{
+                  duration: 2,
+                  repeat: Infinity,
+                  ease: "easeInOut",
+                }}
+              />
               <span className="text-sm font-bold text-slate-700">
-                {tokenIn === 0 ? "TA" : "TB"}
+                {currentTokenIn.symbol}
               </span>
-            </div>
-          </div>
-        </div>
+            </motion.div>
+          </motion.div>
+        </motion.div>
 
-        <div className="flex justify-center -my-2 relative z-10">
-          <button
+        {/* Swap Button */}
+        <motion.div
+          className="flex justify-center -my-2 relative z-10"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.45 }}
+        >
+          <motion.button
             className="flex h-10 w-10 items-center justify-center rounded-2xl border-4 border-white bg-teal text-white shadow-lg shadow-teal/20 hover:scale-110 transition-transform active:scale-95"
             onClick={() => setTokenIn(tokenIn === 0 ? 1 : 0)}
+            whileHover={{ scale: 1.1, rotate: 180 }}
+            whileTap={{ scale: 0.9 }}
+            transition={{ duration: 0.3 }}
           >
             <svg
               className="h-5 w-5"
@@ -339,136 +461,288 @@ export function SwapCard(): React.ReactNode {
                 d="M19 14l-7 7m0 0l-7-7m7 7V3"
               />
             </svg>
-          </button>
-        </div>
+          </motion.button>
+        </motion.div>
 
-        <div>
+        {/* Receive Section */}
+        <motion.div
+          className="group"
+          initial={{ opacity: 0, x: 20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ delay: 0.5 }}
+        >
           <div className="flex items-center justify-between mb-2 px-1">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+            <motion.span
+              className="text-xs font-bold text-slate-400 uppercase tracking-widest"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.55 }}
+            >
               You receive
-            </span>
+            </motion.span>
           </div>
-          <div className="relative">
-            <div className="font-mono text-xl h-16 flex items-center px-4 bg-teal-50/40 border border-teal-100/50 rounded-2xl text-slate-700">
-              {swapEstimate.estimatedOut
-                ? fmt(swapEstimate.estimatedOut)
-                : "0.00"}
-            </div>
-            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-100 shadow-sm text-teal">
-              <div className={`w-2 h-2 rounded-full ${tokenIn === 1 ? "bg-teal" : "bg-indigo-400"}`} />
-              <span className="text-sm font-bold">
-                {tokenIn === 0 ? "TB" : "TA"}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {swapEstimate.estimatedOut !== undefined && (
-          <div className="rounded-2xl bg-slate-50/80 p-4 space-y-2 text-xs border border-slate-100">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-500 font-medium">Network Fee</span>
-              <span className="font-mono text-slate-600 bg-white px-2 py-0.5 rounded-md border border-slate-100 shadow-sm">
-                ~0.001 SOL
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-500 font-medium">Exchange Rate</span>
-              <span className="font-mono text-slate-600">
-                1 {tokenIn === 0 ? "TA" : "TB"} ={" "}
-                {poolData.currentPrice > 0
-                  ? (1 / poolData.currentPrice).toFixed(4)
-                  : "0.0000"}{" "}
-                {tokenIn === 0 ? "TB" : "TA"}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-500 font-medium">Slippage Tolerance</span>
-              <div className="flex items-center gap-2">
-                <select
-                  value={slippageTolerance}
-                  onChange={(e) => setSlippageTolerance(e.target.value)}
-                  className="text-teal font-bold uppercase tracking-tight bg-white px-2 py-0.5 rounded-md border border-slate-100 shadow-sm text-xs"
-                >
-                  <option value="10">0.1%</option>
-                  <option value="50">0.5%</option>
-                  <option value="100">1.0%</option>
-                  <option value="200">2.0%</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-500 font-medium">Price Impact</span>
-              <span
-                className={`font-mono ${
-                  isPriceImpactDangerous
-                    ? "text-red-600 font-bold"
-                    : isPriceImpactWarning
-                    ? "text-orange-600"
-                    : "text-teal"
-                }`}
-              >
-                {swapEstimate.priceImpact.toFixed(2)}%
-              </span>
-            </div>
-            <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between">
-              <span className="text-slate-500 font-medium">Minimum Received</span>
-              <span className="font-mono text-slate-600 text-teal">
-                {swapEstimate.estimatedOut
-                  ? fmt(calculateMinimumOut(swapEstimate.estimatedOut, parseInt(slippageTolerance)))
-                  : "0.00"}
-              </span>
-            </div>
-            {isPriceImpactWarning && (
-              <div className="pt-2 mt-2 border-t border-slate-100">
-                <span className="text-orange-600">
-                  ⚠️ High price impact detected. Consider splitting the trade.
-                </span>
-              </div>
-            )}
-            {isPriceImpactDangerous && (
-              <div className="pt-2 mt-2 border-t border-slate-100">
-                <span className="text-red-600 font-bold">
-                  ⚠️ Very high price impact. Transaction may fail or be unfavorable.
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {status && (
-          <div className="rounded-xl bg-red-50 border border-red-100 p-3">
-            <p className="text-xs text-red-600 font-medium">{status}</p>
-          </div>
-        )}
-
-        {isConnected ? (
-          <Button
-            className="w-full h-14 rounded-2xl text-base font-bold shadow-lg transition-all active:scale-[0.98] bg-gradient-to-r from-teal to-teal-dark shadow-teal/20"
-            onClick={() => void handleSwap()}
-            disabled={
-              busy ||
-              swapEstimate.estimatedOut === undefined ||
-              parsedAmount <= 0n ||
-              isPriceImpactDangerous
-            }
+          <motion.div
+            className="relative"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.6 }}
           >
-            {busy ? (
-              <div className="flex items-center gap-3">
-                <span className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                <span>{status}</span>
-              </div>
-            ) : (
-              "Swap"
-            )}
-          </Button>
-        ) : (
-          <div className="rounded-2xl border-2 border-dashed border-slate-100 bg-slate-50/30 p-4 text-center">
-            <p className="text-sm font-medium text-slate-400">
-              Connect your wallet to start trading
-            </p>
-          </div>
-        )}
+            <div className="font-mono text-xl h-16 flex items-center px-4 bg-teal-50/40 border border-teal-100/50 rounded-2xl text-slate-700">
+              <AnimatePresence mode="wait">
+                <motion.span
+                  key={`amount-${swapEstimate.estimatedOut}`}
+                  initial={{ opacity: 0, y: 5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -5 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  {swapEstimate.estimatedOut
+                    ? fmt(swapEstimate.estimatedOut)
+                    : "0.00"}
+                </motion.span>
+              </AnimatePresence>
+            </div>
+            <motion.div
+              className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-100 shadow-sm text-teal"
+              key={`token-badge-out-${tokenIn}`}
+              initial={{ opacity: 0, x: -10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 10 }}
+              transition={{ type: "spring", stiffness: 300, damping: 30 }}
+            >
+              <motion.div
+                className={`w-2 h-2 rounded-full ${currentTokenOut.color}`}
+                animate={{
+                  scale: [1, 1.2, 1],
+                }}
+                transition={{
+                  duration: 2,
+                  repeat: Infinity,
+                  ease: "easeInOut",
+                }}
+              />
+              <span className="text-sm font-bold">
+                {currentTokenOut.symbol}
+              </span>
+            </motion.div>
+          </motion.div>
+        </motion.div>
+
+        {/* Swap Details */}
+        <AnimatePresence>
+          {swapEstimate.estimatedOut !== undefined && (
+            <motion.div
+              className="rounded-2xl bg-slate-50/80 p-4 space-y-2 text-xs border border-slate-100"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.3 }}
+            >
+              {/* Network Fee */}
+              <motion.div
+                className="flex items-center justify-between"
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.1 }}
+              >
+                <span className="text-slate-500 font-medium">Network Fee</span>
+                <span className="font-mono text-slate-600 bg-white px-2 py-0.5 rounded-md border border-slate-100 shadow-sm">
+                  ~0.001 SOL
+                </span>
+              </motion.div>
+
+              {/* Exchange Rate */}
+              <motion.div
+                className="flex items-center justify-between"
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.15 }}
+              >
+                <span className="text-slate-500 font-medium">Exchange Rate</span>
+                <span className="font-mono text-slate-600">
+                  1 {currentTokenIn.symbol} ={" "}
+                  {poolData.currentPrice > 0
+                    ? (1 / poolData.currentPrice).toFixed(4)
+                    : "0.0000"}{" "}
+                  {currentTokenOut.symbol}
+                </span>
+              </motion.div>
+
+              {/* Slippage */}
+              <motion.div
+                className="flex items-center justify-between"
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.2 }}
+              >
+                <span className="text-slate-500 font-medium">Slippage Tolerance</span>
+                <div className="flex items-center gap-2">
+                  <motion.select
+                    value={slippageTolerance}
+                    onChange={(e) => setSlippageTolerance(e.target.value)}
+                    className="text-teal font-bold uppercase tracking-tight bg-white px-2 py-0.5 rounded-md border border-slate-100 shadow-sm text-xs"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    <option value="10">0.1%</option>
+                    <option value="50">0.5%</option>
+                    <option value="100">1.0%</option>
+                    <option value="200">2.0%</option>
+                  </motion.select>
+                </div>
+              </motion.div>
+
+              {/* Price Impact */}
+              <motion.div
+                className="flex items-center justify-between"
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.25 }}
+              >
+                <span className="text-slate-500 font-medium">Price Impact</span>
+                <motion.span
+                  className={`font-mono ${
+                    isPriceImpactDangerous
+                      ? "text-red-600 font-bold"
+                      : isPriceImpactWarning
+                      ? "text-orange-600"
+                      : "text-teal"
+                  }`}
+                  animate={
+                    isPriceImpactDangerous
+                      ? { boxShadow: ["0 0 0 0px rgba(220, 38, 38, 0.2)", "0 0 0 4px rgba(220, 38, 38, 0.1)"] }
+                      : isPriceImpactWarning
+                      ? { boxShadow: ["0 0 0 0px rgba(234, 179, 8, 0.2)", "0 0 0 4px rgba(234, 179, 8, 0.1)"] }
+                      : {}
+                  }
+                  transition={{ duration: 0.5 }}
+                >
+                  {swapEstimate.priceImpact.toFixed(2)}%
+                </motion.span>
+              </motion.div>
+
+              {/* Minimum Received */}
+              <motion.div
+                className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.3 }}
+              >
+                <span className="text-slate-500 font-medium">Minimum Received</span>
+                <motion.span
+                  className="font-mono text-slate-600 text-teal"
+                  key={`min-received-${swapEstimate.estimatedOut}`}
+                  initial={{ scale: 0.9, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                >
+                  {swapEstimate.estimatedOut
+                    ? fmt(calculateMinimumOut(swapEstimate.estimatedOut, parseInt(slippageTolerance)))
+                    : "0.00"}
+                </motion.span>
+              </motion.div>
+
+              {/* Warnings */}
+              <AnimatePresence>
+                {isPriceImpactWarning && (
+                  <motion.div
+                    className="pt-2 mt-2 border-t border-slate-100"
+                    initial={{ opacity: 0, y: -5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 5 }}
+                  >
+                    <span className="text-orange-600">
+                      ⚠️ High price impact detected. Consider splitting the trade.
+                    </span>
+                  </motion.div>
+                )}
+                {isPriceImpactDangerous && (
+                  <motion.div
+                    className="pt-2 mt-2 border-t border-slate-100"
+                    initial={{ opacity: 0, y: -5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 5 }}
+                  >
+                    <span className="text-red-600 font-bold">
+                      ⚠️ Very high price impact. Transaction may fail or be unfavorable.
+                    </span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Status Message */}
+        <AnimatePresence>
+          {status && (
+            <motion.div
+              className="rounded-xl bg-red-50 border border-red-100 p-3"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.2 }}
+            >
+              <p className="text-xs text-red-600 font-medium">{status}</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Action Button */}
+        <AnimatePresence>
+          {isConnected ? (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              transition={{ delay: 0.35 }}
+            >
+              <Button
+                className="w-full h-14 rounded-2xl text-base font-bold shadow-lg transition-all active:scale-[0.98] bg-gradient-to-r from-teal to-teal-dark shadow-teal/20"
+                onClick={() => void handleSwap()}
+                disabled={
+                  busy ||
+                  swapEstimate.estimatedOut === undefined ||
+                  parsedAmount <= 0n ||
+                  isPriceImpactDangerous
+                }
+                whileHover={!busy && !isPriceImpactDangerous ? { scale: 1.01 } : {}}
+                whileTap={{ scale: 0.98 }}
+              >
+                {busy ? (
+                  <motion.div
+                    className="flex items-center gap-3"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                  >
+                    <motion.span
+                      className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full"
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                    />
+                    <motion.span animate={{ opacity: [0.7, 1, 0.7] }} transition={{ duration: 1.5, repeat: Infinity }}>
+                      {status}
+                    </motion.span>
+                  </motion.div>
+                ) : (
+                  "Swap"
+                )}
+              </Button>
+            </motion.div>
+          ) : (
+            <motion.div
+              className="rounded-2xl border-2 border-dashed border-slate-100 bg-slate-50/30 p-4 text-center"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.35 }}
+            >
+              <p className="text-sm font-medium text-slate-400">
+                Connect your wallet to start trading
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-    </div>
+    </motion.div>
   );
 }

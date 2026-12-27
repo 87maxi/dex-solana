@@ -5,12 +5,20 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const inputVariants = cva(
-  "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+  "flex h-11 w-full rounded-xl border bg-background px-4 py-2.5 text-sm transition-all duration-200 ease-out",
   {
     variants: {
       variant: {
-        default: "shadow-sm",
-        outline: "border border-input bg-background",
+        default: 
+          "border-input bg-background shadow-sm " +
+          "placeholder:text-muted-foreground " +
+          "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/20 focus-visible:border-ring/60 focus-visible:bg-background/95 " +
+          "disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed",
+        outline: 
+          "border-input bg-background " +
+          "placeholder:text-muted-foreground " +
+          "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/20 focus-visible:border-ring/60 " +
+          "disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed",
       },
     },
     defaultVariants: {
@@ -19,21 +27,68 @@ const inputVariants = cva(
   }
 );
 
-interface InputProps
-  extends React.InputHTMLAttributes<HTMLInputElement>,
+export interface InputProps
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size'>,
     VariantProps<typeof inputVariants> {
   asChild?: boolean;
+  label?: string;
+  error?: string;
+  success?: string;
+  loading?: boolean;
 }
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, variant, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? "input" : "input";
+  ({ 
+    className, 
+    variant, 
+    asChild = false,
+    label,
+    error,
+    success,
+    loading,
+    id,
+    ...props 
+  }, ref) => {
+    const inputId = id || props.name || `input-${Math.random().toString(36).substr(2, 9)}`;
+    
     return (
-      <Comp
-        className={cn(inputVariants({ variant, className }))}
-        ref={ref}
-        {...props}
-      />
+      <div className="w-full">
+        {label && (
+          <label 
+            htmlFor={inputId} 
+            className="block text-sm font-medium text-foreground mb-1.5 flex items-center gap-1.5"
+          >
+            {label}
+            {error && (
+              <span className="text-destructive text-xs" title={error}>
+                !
+              </span>
+            )}
+          </label>
+        )}
+        <div className="relative">
+          <input
+            id={inputId}
+            className={cn(inputVariants({ variant, className }))}
+            ref={ref}
+            disabled={loading || props.disabled}
+            {...props}
+          />
+          {loading && (
+            <div className="absolute right-3 top-1/2 -translate-y-1/2">
+              <div className="h-4 w-4 border-2 border-ring/30 border-t-ring rounded-full animate-spin" />
+            </div>
+          )}
+        </div>
+        {(error || success) && (
+          <p className={cn(
+            "mt-1.5 text-xs font-medium transition-all duration-200",
+            error ? "text-destructive" : "text-green-600"
+          )}>
+            {error || success}
+          </p>
+        )}
+      </div>
     );
   }
 );
