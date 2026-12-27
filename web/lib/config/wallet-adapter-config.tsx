@@ -1,27 +1,79 @@
 'use client';
 
 import { ConnectionProvider, WalletProvider as SolanaWalletProvider } from '@solana/wallet-adapter-react';
-import { WalletAdapterNetwork } from '@solana/wallet-adapter-base';
-import { PhantomWalletAdapter } from '@solana/wallet-adapter-phantom';
-import { UnsafeBurnerWalletAdapter } from '@solana/wallet-adapter-wallets';
-import { clusterApiUrl } from '@solana/web3.js';
+import {
+  PhantomWalletAdapter,
+  SolflareWalletAdapter,
+  BackpackWalletAdapter,
+} from '@solana/wallet-adapter-wallets';
+import { SOLANA_RPC_URL, WALLET_PRIORITY } from './contracts';
+import { useEffect, useState } from 'react';
 
-import { SOLANA_RPC_URL } from './contracts';
+// Supported wallet types
+type SupportedWallet = 'phantom' | 'solflare' | 'backpack' | 'glow' | 'sollet';
 
 export function SolanaWalletAdapterProvider({ children }: { children: React.ReactNode }) {
   const endpoint = SOLANA_RPC_URL;
+  const [walletAdapters, setWalletAdapters] = useState<any[]>([]);
 
-  // Available wallets - supports both explicitly configured and automatically detected wallets
-  // Phantom and Burner wallets are explicitly configured
-  // Backpack and other wallets are automatically detected when installed
-  const wallets = [
-    new PhantomWalletAdapter(),
-    new UnsafeBurnerWalletAdapter(),
-  ];
+  useEffect(() => {
+    // Parse wallet priority configuration
+    const priorityList = WALLET_PRIORITY.split(',').map((w) => w.trim().toLowerCase());
+
+    // Create wallet adapters based on priority
+    const adapters: any[] = [];
+
+    // Phantom Wallet
+    if (priorityList.includes('phantom')) {
+      try {
+        adapters.push(new PhantomWalletAdapter());
+      } catch (err) {
+        console.warn('Phantom wallet not available');
+      }
+    }
+
+    // Solflare Wallet
+    if (priorityList.includes('solflare')) {
+      try {
+        adapters.push(new SolflareWalletAdapter());
+      } catch (err) {
+        console.warn('Solflare wallet not available');
+      }
+    }
+
+    // Backpack Wallet
+    if (priorityList.includes('backpack')) {
+      try {
+        adapters.push(new BackpackWalletAdapter());
+      } catch (err) {
+        console.warn('Backpack wallet not available');
+      }
+    }
+
+    // Glow Wallet (optional)
+    if (priorityList.includes('glow')) {
+      try {
+        // @ts-ignore - Glow wallet may not be installed
+        const { GlowWalletAdapter } = require('@solana/wallet-adapter-wallets');
+        adapters.push(new GlowWalletAdapter());
+      } catch {
+        console.warn('Glow wallet not available');
+      }
+    }
+
+    setWalletAdapters(adapters);
+  }, []);
 
   return (
     <ConnectionProvider endpoint={endpoint}>
-      <SolanaWalletProvider wallets={wallets} autoConnect={false}>
+      <SolanaWalletProvider
+        wallets={walletAdapters}
+        autoConnect={true}
+        onError={(error) => {
+          console.error('Wallet error:', error.message);
+          // Graceful error handling - show UI error instead of crashing
+        }}
+      >
         {children}
       </SolanaWalletProvider>
     </ConnectionProvider>

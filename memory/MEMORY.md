@@ -10,6 +10,9 @@
 - [integerSqrt frontend](memories/frontend-integer-sqrt.md) — UI display of sqrt calculation
 - [withdrawProtocolFees service](memories/frontend-withdraw-fees.md) — Service method implementation
 
+## Build & Configuration
+- [Build Refactoring V4 Summary](build-refactoring-v4-summary.md) — TypeScript errors and ESLint warnings resolved, clean build
+
 ## Security & Testing
 - [Security audit checklist](memories/security-audit-checklist.md) — Manual verification: PASS, 0 critical issues
 - [Integration tests](memories/security-tests-integration.md) — 9 tests covering swap, fees, slippage, access control

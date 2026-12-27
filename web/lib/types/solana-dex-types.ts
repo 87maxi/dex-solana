@@ -1,6 +1,5 @@
 "use client";
 
-import type { Program } from "@coral-xyz/anchor";
 import idl from "./solana-dex-idl.json";
 
 // Simplified IDL type - compatible with Anchor's Program type

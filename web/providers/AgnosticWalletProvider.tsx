@@ -1,17 +1,12 @@
 'use client';
 
 import { createContext, useContext, useMemo, ReactNode } from 'react';
-import { WagmiProvider, useAccount, useConnect, useDisconnect } from 'wagmi';
-import { config } from '@/lib/config/wagmi-config';
 import { SolanaWalletAdapterProvider } from '@/lib/config/wallet-adapter-config';
 import { useWallet } from '@solana/wallet-adapter-react';
 
 interface AgnosticWalletContextType {
   address: string | null;
   isConnected: boolean;
-  chainType: 'solana' | 'evm' | null;
-  connect: (type: 'solana' | 'evm') => Promise<void>;
-  disconnect: () => Promise<void>;
   isConnecting: boolean;
 }
 
@@ -19,51 +14,30 @@ const AgnosticWalletContext = createContext<AgnosticWalletContextType | undefine
 
 export function AgnosticWalletProvider({ children }: { children: ReactNode }) {
   return (
-    <WagmiProvider config={config}>
-      <SolanaWalletAdapterProvider>
-        <AgnosticWalletInner>{children}</AgnosticWalletInner>
-      </SolanaWalletAdapterProvider>
-    </WagmiProvider>
+    <SolanaWalletAdapterProvider>
+      <AgnosticWalletInner>{children}</AgnosticWalletInner>
+    </SolanaWalletAdapterProvider>
   );
 }
 
 function AgnosticWalletInner({ children }: { children: ReactNode }) {
-  // EVM Hooks
-  const { address: evmAddress, isConnected: isEvmConnected, isConnecting: isEvmConnecting } = useAccount();
-  const { disconnect: evmDisconnect } = useDisconnect();
-
   // Solana Hooks
-  const { publicKey, connected: isSolanaConnected, disconnect: solanaDisconnect, wallet } = useWallet();
+  const walletState = useWallet();
+  const { publicKey, connected: isSolanaConnected, connecting: isSolanaConnecting, wallet: solanaWallet } = walletState;
 
   const agnosticValue = useMemo(() => {
     let address = null;
-    let isConnected = false;
-    let chainType: 'solana' | 'evm' | null = null;
 
     if (isSolanaConnected && publicKey) {
       address = publicKey.toString();
-      isConnected = true;
-      chainType = 'solana';
-    } else if (isEvmConnected && evmAddress) {
-      address = evmAddress;
-      isConnected = true;
-      chainType = 'evm';
     }
 
     return {
       address,
-      isConnected,
-      chainType,
-      isConnecting: isEvmConnecting || !!(wallet && !isSolanaConnected),
-      connect: async (_type: 'solana' | 'evm') => {
-        // Handled by the Modal
-      },
-      disconnect: async () => {
-        if (isSolanaConnected) await solanaDisconnect();
-        if (isEvmConnected) await evmDisconnect();
-      }
+      isConnected: isSolanaConnected,
+      isConnecting: !!(solanaWallet && !isSolanaConnected) || isSolanaConnecting,
     };
-  }, [publicKey, isSolanaConnected, evmAddress, isEvmConnected, isEvmConnecting]);
+  }, [publicKey, isSolanaConnected, isSolanaConnecting, solanaWallet]);
 
   return (
     <AgnosticWalletContext.Provider value={agnosticValue}>

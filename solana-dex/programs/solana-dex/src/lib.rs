@@ -5,7 +5,10 @@ use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 mod fees;
 use fees::FeeBreakdown;
 
-// This should match exactly with the program ID in Anchor.toml
+// Program ID - must match the deployed program
+// IMPORTANT: Update this when deploying to different clusters
+// Localnet: 6cgLhxNjQ1AqpVwwKm9vecXtn5TGKDJ4mPdjzDZtbfKf
+// Devnet/Mainnet: Will be different after deployment
 declare_id!("6cgLhxNjQ1AqpVwwKm9vecXtn5TGKDJ4mPdjzDZtbfKf");
 
 #[program]
@@ -26,7 +29,7 @@ pub mod solana_dex {
         pool.authority = ctx.accounts.authority.key();
         pool.is_initialized = true;
 
-        // Initialize new fields (NUEVO - Fase 1.1)
+        // Initialize fee tracking fields
         pool.protocol_fee_a = 0;
         pool.protocol_fee_b = 0;
         pool.total_lp_supply = 0;
@@ -35,11 +38,11 @@ pub mod solana_dex {
     }
 
     pub fn swap(ctx: Context<Swap>, amount_in: u64, minimum_amount_out: u64) -> Result<u64> {
-        // Calculate fee breakdown: 0.3% total = 0.1% protocol + 0.2% LP (Fase 2.2)
+        // Calculate fee breakdown: 0.3% total = 0.1% protocol + 0.2% LP
         let fee_breakdown = FeeBreakdown::calculate_from_input(amount_in);
         let total_fee = fee_breakdown.total_fee;
         let protocol_fee = fee_breakdown.protocol_fee;
-        let lp_fee = fee_breakdown.pool_fee;
+        let pool_fee = fee_breakdown.pool_fee;
 
         // Calculate amount_out using amount_in - total_fee
         let amount_in_after_fee = amount_in
@@ -52,13 +55,13 @@ pub mod solana_dex {
             amount_in_after_fee,
         )?;
 
-        // Check minimum amount out
+        // Check minimum amount out (slippage protection)
         require!(
             amount_out >= minimum_amount_out,
             ErrorCode::SlippageExceeded
         );
 
-        // Accumulate protocol fees in pool (Fase 2.2)
+        // Accumulate protocol fees in pool
         if ctx.accounts.token_a_mint.key() == ctx.accounts.pool.token_a_mint {
             ctx.accounts.pool.protocol_fee_a = ctx
                 .accounts
@@ -115,7 +118,7 @@ pub mod solana_dex {
             amount_in,
             amount_out,
             protocol_fee,
-            lp_fee
+            pool_fee
         );
 
         Ok(amount_out)
@@ -126,7 +129,7 @@ pub mod solana_dex {
         token_a_amount: u64,
         token_b_amount: u64,
     ) -> Result<()> {
-        // Calculate LP tokens to mint (Fase 3.2)
+        // Calculate LP tokens to mint
         let total_supply = ctx.accounts.lp_mint.supply;
 
         let lp_tokens_to_mint = if total_supply == 0 {
@@ -153,7 +156,7 @@ pub mod solana_dex {
 
         require!(lp_tokens_to_mint > 0, ErrorCode::InvalidPool);
 
-        // Update total_lp_supply in pool (NUEVO - Fase 3.2)
+        // Update total_lp_supply in pool
         ctx.accounts.pool.total_lp_supply = ctx
             .accounts
             .pool
@@ -273,7 +276,7 @@ pub mod solana_dex {
         Ok(())
     }
 
-    /// Withdraw accumulated protocol fees (Fase 2.3)
+    /// Withdraw accumulated protocol fees
     ///
     /// Only the pool authority can withdraw fees.
     /// Fees are transferred from dex vaults to owner's token accounts.
@@ -460,9 +463,9 @@ pub struct Pool {
     pub token_b_reserve: u64, // 8 bytes
     pub authority: Pubkey,    // 32 bytes
     pub is_initialized: bool, // 1 byte
-    pub protocol_fee_a: u64,  // 32 bytes (NUEVO - Fase 1.1)
-    pub protocol_fee_b: u64,  // 32 bytes (NUEVO - Fase 1.1)
-    pub total_lp_supply: u64, // 8 bytes (NUEVO - Fase 1.1)
+    pub protocol_fee_a: u64,  // Protocol fees in Token A
+    pub protocol_fee_b: u64,  // Protocol fees in Token B
+    pub total_lp_supply: u64, // Total LP tokens in circulation
                               // Padding: 7 bytes para alignment a 8 bytes
                               // Total: 175 bytes + discriminator (8) + padding (7) = 190 bytes
 }
@@ -537,7 +540,7 @@ pub struct WithdrawProtocolFees<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Calculate square root of u64 value (Fase 3.1)
+/// Calculate square root of u64 value
 ///
 /// Used for LP token calculation in first liquidity provision.
 /// Implements Newton-Raphson method for integer square root.

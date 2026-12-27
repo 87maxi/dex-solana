@@ -13,8 +13,8 @@ pub const TOTAL_FEE_RATE: u64 = 30;
 /// Protocol fee rate: 10/10000 = 0.1%
 pub const PROTOCOL_FEE_RATE: u64 = 10;
 
-/// LP fee rate: 20/10000 = 0.2% (FUTURE USE)
-#[allow(dead_code)]
+/// LP fee rate: 20/10000 = 0.2%
+/// This fee stays in the pool and is distributed to liquidity providers
 pub const LP_FEE_RATE: u64 = 20;
 
 /// Breakdown of fees from total
@@ -22,14 +22,11 @@ pub const LP_FEE_RATE: u64 = 20;
 pub struct FeeBreakdown {
     /// Total fee amount (0.3%)
     pub total_fee: u64,
-    /// Protocol fee amount (0.1%)
+    /// Protocol fee amount (0.1%) - accumulated in pool for admin withdrawal
     pub protocol_fee: u64,
-    /// LP fee amount (0.2%)
+    /// LP fee amount (0.2%) - stays in pool reserves for LPs
     pub pool_fee: u64,
 }
-
-// Allow unused constants for future use (FeeBreakdown implementation)
-#[allow(dead_code)]
 
 impl FeeBreakdown {
     /// Calculate fees based on input amount
@@ -59,8 +56,24 @@ impl FeeBreakdown {
         }
     }
 
-    /// Calculate fees based on output amount (FUTURE USE)
-    #[allow(dead_code)]
+    /// Calculate fees based on output amount (used for reverse calculations)
+    ///
+    /// This is useful when estimating swap outcomes in reverse direction
+    /// or when implementing advanced AMM features.
+    ///
+    /// # Arguments
+    /// * `amount_out` - Expected output amount
+    ///
+    /// # Returns
+    /// FeeBreakdown with total, protocol, and pool fees
+    ///
+    /// # Example
+    /// ```
+    /// let fees = FeeBreakdown::calculate_from_output(1_000_000);
+    /// assert_eq!(fees.total_fee, 3000);    // 0.3%
+    /// assert_eq!(fees.protocol_fee, 1000); // 0.1%
+    /// assert_eq!(fees.pool_fee, 2000);     // 0.2%
+    /// ```
     pub fn calculate_from_output(amount_out: u64) -> Self {
         let total_fee = (amount_out * TOTAL_FEE_RATE) / FEE_DENOMINATOR;
         let protocol_fee = (total_fee * PROTOCOL_FEE_RATE) / TOTAL_FEE_RATE;
@@ -73,16 +86,60 @@ impl FeeBreakdown {
         }
     }
 
-    /// Get protocol fee from total fee amount (FUTURE USE)
-    #[allow(dead_code)]
+    /// Get protocol fee from total fee amount
+    ///
+    /// # Arguments
+    /// * `total_fee` - Total fee amount
+    ///
+    /// # Returns
+    /// Protocol fee amount (1/3 of total)
+    ///
+    /// # Example
+    /// ```
+    /// let protocol_fee = FeeBreakdown::protocol_from_total(3000);
+    /// assert_eq!(protocol_fee, 1000);
+    /// ```
     pub fn protocol_from_total(total_fee: u64) -> u64 {
         (total_fee * PROTOCOL_FEE_RATE) / TOTAL_FEE_RATE
     }
 
-    /// Get LP fee from total fee amount (FUTURE USE)
-    #[allow(dead_code)]
+    /// Get LP fee from total fee amount
+    ///
+    /// # Arguments
+    /// * `total_fee` - Total fee amount
+    ///
+    /// # Returns
+    /// LP fee amount (2/3 of total)
+    ///
+    /// # Example
+    /// ```
+    /// let lp_fee = FeeBreakdown::lp_from_total(3000);
+    /// assert_eq!(lp_fee, 2000);
+    /// ```
     pub fn lp_from_total(total_fee: u64) -> u64 {
         total_fee - Self::protocol_from_total(total_fee)
+    }
+
+    /// Get total fee amount from protocol fee
+    ///
+    /// # Arguments
+    /// * `protocol_fee` - Protocol fee amount
+    ///
+    /// # Returns
+    /// Total fee amount
+    pub fn total_from_protocol(protocol_fee: u64) -> u64 {
+        (protocol_fee * TOTAL_FEE_RATE) / PROTOCOL_FEE_RATE
+    }
+
+    /// Get total fee amount from LP fee
+    ///
+    /// # Arguments
+    /// * `lp_fee` - LP fee amount
+    ///
+    /// # Returns
+    /// Total fee amount
+    pub fn total_from_lp(lp_fee: u64) -> u64 {
+        (lp_fee * TOTAL_FEE_RATE) / LP_FEE_RATE
     }
 }
 
@@ -153,5 +210,48 @@ mod tests {
 
         // Verify rates sum correctly
         assert_eq!(PROTOCOL_FEE_RATE + LP_FEE_RATE, TOTAL_FEE_RATE);
+    }
+
+    #[test]
+    fn test_protocol_from_total() {
+        let protocol_fee = FeeBreakdown::protocol_from_total(3000);
+        assert_eq!(protocol_fee, 1000);
+
+        let protocol_fee = FeeBreakdown::protocol_from_total(100);
+        assert_eq!(protocol_fee, 33); // 100 * 10 / 30 = 33.33 -> 33
+    }
+
+    #[test]
+    fn test_lp_from_total() {
+        let lp_fee = FeeBreakdown::lp_from_total(3000);
+        assert_eq!(lp_fee, 2000);
+
+        let lp_fee = FeeBreakdown::lp_from_total(100);
+        assert_eq!(lp_fee, 66); // 100 * 20 / 30 = 66.66 -> 66
+    }
+
+    #[test]
+    fn test_total_from_protocol() {
+        let total = FeeBreakdown::total_from_protocol(1000);
+        assert_eq!(total, 3000);
+    }
+
+    #[test]
+    fn test_total_from_lp() {
+        let total = FeeBreakdown::total_from_lp(2000);
+        assert_eq!(total, 3000);
+    }
+
+    #[test]
+    fn test_edge_cases() {
+        // Test with minimum nonzero amount
+        let fees = FeeBreakdown::calculate_from_input(1);
+        assert_eq!(fees.total_fee, 0); // 1 * 30 / 10000 = 0
+        assert_eq!(fees.protocol_fee, 0);
+        assert_eq!(fees.pool_fee, 0);
+
+        // Test with amount that results in exactly 1 fee
+        let fees = FeeBreakdown::calculate_from_input(334); // 334 * 30 / 10000 = 1
+        assert_eq!(fees.total_fee, 1);
     }
 }
