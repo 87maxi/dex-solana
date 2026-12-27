@@ -4,13 +4,12 @@ import { ConnectionProvider, WalletProvider as SolanaWalletProvider } from '@sol
 import {
   PhantomWalletAdapter,
   SolflareWalletAdapter,
-  BackpackWalletAdapter,
 } from '@solana/wallet-adapter-wallets';
 import { SOLANA_RPC_URL, WALLET_PRIORITY } from './contracts';
 import { useEffect, useState } from 'react';
 
 // Supported wallet types
-type SupportedWallet = 'phantom' | 'solflare' | 'backpack' | 'glow' | 'sollet';
+type SupportedWallet = 'phantom' | 'solflare' | 'glow' | 'sollet';
 
 export function SolanaWalletAdapterProvider({ children }: { children: React.ReactNode }) {
   const endpoint = SOLANA_RPC_URL;
@@ -38,15 +37,6 @@ export function SolanaWalletAdapterProvider({ children }: { children: React.Reac
         adapters.push(new SolflareWalletAdapter());
       } catch (err) {
         console.warn('Solflare wallet not available');
-      }
-    }
-
-    // Backpack Wallet
-    if (priorityList.includes('backpack')) {
-      try {
-        adapters.push(new BackpackWalletAdapter());
-      } catch (err) {
-        console.warn('Backpack wallet not available');
       }
     }
 
