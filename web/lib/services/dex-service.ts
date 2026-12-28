@@ -92,7 +92,7 @@ export class DEXService {
     poolAddress: PublicKey
   ) {
     try {
-      const pool = await program.account.pool.fetch(poolAddress);
+      const pool = await (program as any).account.pool.fetch(poolAddress);
       
       // Calculate current price
       const currentPrice = pool.tokenBReserve > 0n && pool.tokenAReserve > 0n
@@ -133,7 +133,7 @@ export class DEXService {
     minimumAmountOut?: bigint
   ): Promise<string> {
     try {
-      if (!wallet || !wallet.publicKey) {
+      if (!wallet || !(wallet as any).publicKey) {
         throw new Error("Wallet not connected");
       }
 
@@ -159,12 +159,12 @@ export class DEXService {
 
       const userTokenIn = await this.getTokenAccount(
         connection,
-        wallet.publicKey,
+        (wallet as any).publicKey,
         tokenIn
       );
       const userTokenOut = await this.getTokenAccount(
         connection,
-        wallet.publicKey,
+        (wallet as any).publicKey,
         tokenOut
       );
 
@@ -203,7 +203,7 @@ export class DEXService {
           userTokenOut,
           dexTokenIn,
           dexTokenOut,
-          wallet.publicKey,
+          (wallet as any).publicKey,
           tokenInIsA
         );
 
@@ -224,7 +224,7 @@ export class DEXService {
           userTokenOut: userTokenOut,
           dexTokenIn: dexTokenIn,
           dexTokenOut: dexTokenOut,
-          user: wallet.publicKey,
+          user: (wallet as any).publicKey,
           tokenProgram: TOKEN_PROGRAM_ID,
           systemProgram: PublicKey.default,
         })
@@ -257,7 +257,7 @@ export class DEXService {
     const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
 
     // Get pool reserves
-    const pool = await program.account.pool.fetch(poolAddress);
+    const pool = await (program as any).account.pool.fetch(poolAddress);
     const reserveIn = tokenInIsA ? pool.tokenAReserve : pool.tokenBReserve;
     const reserveOut = tokenInIsA ? pool.tokenBReserve : pool.tokenAReserve;
 
@@ -301,7 +301,7 @@ export class DEXService {
     amountB: bigint
   ): Promise<string> {
     try {
-      if (!wallet || !wallet.publicKey) {
+      if (!wallet || !(wallet as any).publicKey) {
         throw new Error("Wallet not connected");
       }
 
@@ -328,12 +328,12 @@ export class DEXService {
 
       const userTokenA = await this.getTokenAccount(
         connection,
-        wallet.publicKey,
+        (wallet as any).publicKey,
         tokenAMintPubkey
       );
       const userTokenB = await this.getTokenAccount(
         connection,
-        wallet.publicKey,
+        (wallet as any).publicKey,
         tokenBMintPubkey
       );
       const dexTokenA = await this.getTokenAccount(
@@ -348,7 +348,7 @@ export class DEXService {
       );
       const userLpToken = await this.getTokenAccount(
         connection,
-        wallet.publicKey,
+        (wallet as any).publicKey,
         lpMint
       );
 
@@ -374,7 +374,7 @@ export class DEXService {
           dexTokenB,
           lpMint,
           userLpToken,
-          user: wallet.publicKey,
+          user: (wallet as any).publicKey,
           tokenProgram: TOKEN_PROGRAM_ID,
           systemProgram: PublicKey.default,
         })
@@ -401,7 +401,7 @@ export class DEXService {
     lpAmount: bigint
   ): Promise<string> {
     try {
-      if (!wallet || !wallet.publicKey) {
+      if (!wallet || !(wallet as any).publicKey) {
         throw new Error("Wallet not connected");
       }
 
@@ -428,12 +428,12 @@ export class DEXService {
 
       const userTokenA = await this.getTokenAccount(
         connection,
-        wallet.publicKey,
+        (wallet as any).publicKey,
         tokenAMintPubkey
       );
       const userTokenB = await this.getTokenAccount(
         connection,
-        wallet.publicKey,
+        (wallet as any).publicKey,
         tokenBMintPubkey
       );
       const dexTokenA = await this.getTokenAccount(
@@ -448,7 +448,7 @@ export class DEXService {
       );
       const userLpToken = await this.getTokenAccount(
         connection,
-        wallet.publicKey,
+        (wallet as any).publicKey,
         lpMint
       );
 
@@ -474,7 +474,7 @@ export class DEXService {
           dexTokenB,
           lpMint,
           userLpToken,
-          user: wallet.publicKey,
+          user: (wallet as any).publicKey,
           tokenProgram: TOKEN_PROGRAM_ID,
           systemProgram: PublicKey.default,
         })
@@ -499,7 +499,7 @@ export class DEXService {
     connection: Connection
   ): Promise<string> {
     try {
-      if (!wallet || !wallet.publicKey) {
+      if (!wallet || !(wallet as any).publicKey) {
         throw new Error("Wallet not connected");
       }
 
@@ -521,12 +521,12 @@ export class DEXService {
 
       const ownerTokenA = await this.getTokenAccount(
         connection,
-        wallet.publicKey,
+        (wallet as any).publicKey,
         tokenAMintPubkey
       );
       const ownerTokenB = await this.getTokenAccount(
         connection,
-        wallet.publicKey,
+        (wallet as any).publicKey,
         tokenBMintPubkey
       );
       const dexTokenA = await this.getTokenAccount(
@@ -547,7 +547,7 @@ export class DEXService {
       const tx = await program.methods
         .withdrawProtocolFees()
         .accounts({
-          owner: wallet.publicKey,
+          owner: (wallet as any).publicKey,
           pool: poolAddress,
           tokenAMint: tokenAMintPubkey,
           tokenBMint: tokenBMintPubkey,
@@ -590,7 +590,7 @@ export class DEXService {
     protocolFeesB: bigint;
   }> {
     try {
-      if (!wallet || !wallet.publicKey || !connection) {
+      if (!wallet || !(wallet as any).publicKey || !connection) {
         throw new Error("Wallet or connection not ready");
       }
 
@@ -611,7 +611,7 @@ export class DEXService {
       );
 
       // Get pool data
-      const pool = await program.account.pool.fetch(poolAddress);
+      const pool = await (program as any).account.pool.fetch(poolAddress);
       const currentPrice =
         pool.tokenBReserve > 0n && pool.tokenAReserve > 0n
           ? Number(pool.tokenBReserve) / Number(pool.tokenAReserve)
@@ -627,7 +627,7 @@ export class DEXService {
       // Get user LP balance
       const userLpToken = await this.getTokenAccount(
         connection,
-        wallet.publicKey,
+        (wallet as any).publicKey,
         lpMint
       );
       

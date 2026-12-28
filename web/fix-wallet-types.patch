@@ -1,0 +1,20 @@
+// Apply quick type fixes for wallet adapter compatibility
+import { Program, AnchorProvider } from "@coral-xyz/anchor";
+
+// For wallet-adapter to Anchor compatibility
+type SolanaWallet = {
+  publicKey?: any;
+  connect?: () => Promise<void>;
+  disconnect?: () => void;
+  on?: (event: string, callback: (event: any) => void) => void;
+  off?: (event: string, callback: (event: any) => void) => void;
+};
+
+// Helper to create Anchor provider from wallet-adapter wallet
+export function createAnchorProvider(
+  connection: any,
+  wallet: any,
+  options?: any
+): any {
+  return new AnchorProvider(connection, wallet as any, options);
+}

@@ -6,6 +6,7 @@
 
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { PublicKey } from "@solana/web3.js";
 
 /**
  * Merge Tailwind classes with clsx for conditional styling

@@ -8,13 +8,14 @@ import { useAgnosticWallet } from "@/providers/AgnosticWalletProvider";
 import { fmt, integerSqrt, calculateMinimumOut } from "@/lib/utils";
 import { DEXService } from "@/lib/services/dex-service";
 import {
+  SOLANA_DEX_PROGRAM_ID,
   SOLANA_TOKEN_A_MINT,
   SOLANA_TOKEN_B_MINT,
 } from "@/lib/config/contracts";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
 import { IDL } from "@/lib/types/solana-dex";
-import { Program, AnchorProvider } from "@coral-xyz/anchor";
+import { Program, AnchorProvider, type Wallet as AnchorWallet } from "@coral-xyz/anchor";
 import { PlusCircleIcon, TrendingUpIcon } from "lucide-react";
 
 interface TokenBalance {
@@ -60,20 +61,22 @@ export function AddLiquidityCard(): React.ReactNode {
         return;
       }
       try {
-        const provider = new AnchorProvider(connection, wallet, { commitment: "processed" });
-        const programId = new PublicKey("6cgLhxNjQ1AqpVwwKm9vecXtn5TGKDJ4mPdjzDZtbfKf");
+        const provider = new AnchorProvider(connection, wallet as any, {
+          commitment: "processed",
+        });
+        const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
         const program = new Program(IDL, programId, provider);
 
         const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
         const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
 
-        const userTokenA = await DEXService.getTokenAccount(connection, wallet.publicKey, tokenAMintPubkey);
-        const userTokenB = await DEXService.getTokenAccount(connection, wallet.publicKey, tokenBMintPubkey);
+        const userTokenA = await DEXService.getTokenAccount(connection, (wallet as any).publicKey, tokenAMintPubkey);
+        const userTokenB = await DEXService.getTokenAccount(connection, (wallet as any).publicKey, tokenBMintPubkey);
         const [lpMint] = await PublicKey.findProgramAddress(
           [Buffer.from("lp"), tokenAMintPubkey.toBuffer(), tokenBMintPubkey.toBuffer()],
           programId
         );
-        const userLpToken = await DEXService.getTokenAccount(connection, wallet.publicKey, lpMint);
+        const userLpToken = await DEXService.getTokenAccount(connection, (wallet as any).publicKey, lpMint);
 
         let tokenABalance = 0n, tokenBBalance = 0n, lpBalance = 0n;
         if (userTokenA) {
@@ -100,8 +103,8 @@ export function AddLiquidityCard(): React.ReactNode {
     const fetchPoolData = async () => {
       if (!connection) return;
       try {
-        const provider = new AnchorProvider(connection, wallet || {} as any, { commitment: "processed" });
-        const programId = new PublicKey("6cgLhxNjQ1AqpVwwKm9vecXtn5TGKDJ4mPdjzDZtbfKf");
+        const provider = new AnchorProvider(connection, wallet || ({} as any), { commitment: "processed" });
+        const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
         const program = new Program(IDL, programId, provider);
 
         const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);

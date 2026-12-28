@@ -190,7 +190,7 @@ export const SHOW_PRICE_IMPACT: boolean = (() => {
 export const PRICE_IMPACT_WARNING_THRESHOLD: number = (() => {
   const value = process.env.NEXT_PUBLIC_PRICE_IMPACT_WARNING_THRESHOLD;
   if (!value) return 1.0; // Default 1%
-  
+
   const parsed = parseFloat(value);
   return isNaN(parsed) ? 1.0 : Math.max(0, Math.min(parsed, 100));
 })();
@@ -201,7 +201,7 @@ export const PRICE_IMPACT_WARNING_THRESHOLD: number = (() => {
 export const PRICE_IMPACT_DANGER_THRESHOLD: number = (() => {
   const value = process.env.NEXT_PUBLIC_PRICE_IMPACT_DANGER_THRESHOLD;
   if (!value) return 5.0; // Default 5%
-  
+
   const parsed = parseFloat(value);
   return isNaN(parsed) ? 5.0 : Math.max(0, Math.min(parsed, 100));
 })();
@@ -220,7 +220,7 @@ export const ENABLE_SIMULATION: boolean = (() => {
 export const MAX_FEE_SOL: number = (() => {
   const value = process.env.NEXT_PUBLIC_MAX_FEE_SOL;
   if (!value) return 0.01; // Default 0.01 SOL
-  
+
   const parsed = parseFloat(value);
   return isNaN(parsed) ? 0.01 : Math.max(0, Math.min(parsed, 1));
 })();
@@ -231,7 +231,7 @@ export const MAX_FEE_SOL: number = (() => {
 export const RPC_TIMEOUT_MS: number = (() => {
   const value = process.env.NEXT_PUBLIC_RPC_TIMEOUT_MS;
   if (!value) return 30000; // Default 30 seconds
-  
+
   const parsed = parseInt(value, 10);
   return isNaN(parsed) ? 30000 : Math.max(1000, Math.min(parsed, 120000));
 })();
@@ -256,6 +256,3 @@ export const WALLET_PRIORITY: string = (() => {
   if (!value) return 'phantom,solflare,backpack'; // Default priority
   return value;
 })();
-
-// Exported imports
-import { PublicKey } from '@solana/web3.js';

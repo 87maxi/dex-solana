@@ -7,6 +7,7 @@ import { useAgnosticWallet } from "@/providers/AgnosticWalletProvider";
 import { fmt, calculateMinimumOut, calculatePriceImpact } from "@/lib/utils";
 import { DEXService } from "@/lib/services/dex-service";
 import {
+  SOLANA_DEX_PROGRAM_ID,
   SOLANA_TOKEN_A_MINT,
   SOLANA_TOKEN_B_MINT,
   DEFAULT_SLIPPAGE_BPS,
@@ -16,7 +17,7 @@ import {
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
 import { IDL } from "@/lib/types/solana-dex";
-import { Program, AnchorProvider } from "@coral-xyz/anchor";
+import { Program, AnchorProvider, type Wallet as AnchorWallet } from "@coral-xyz/anchor";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface TokenBalance {
@@ -90,11 +91,13 @@ export function SwapCard(): React.ReactNode {
       }
 
       try {
-        const provider = new AnchorProvider(connection, wallet, {
-          commitment: "processed",
-        });
+        const provider = new AnchorProvider(
+          connection,
+          wallet as unknown as AnchorWallet,
+          { commitment: "processed" }
+        );
 
-        const programId = new PublicKey("6cgLhxNjQ1AqpVwwKm9vecXtn5TGKDJ4mPdjzDZtbfKf");
+        const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
         const program = new Program(IDL, programId, provider);
 
         const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
@@ -103,12 +106,12 @@ export function SwapCard(): React.ReactNode {
         // Get user token balances
         const userTokenA = await DEXService.getTokenAccount(
           connection,
-          wallet.publicKey,
+          (wallet as any).publicKey,
           tokenAMintPubkey
         );
         const userTokenB = await DEXService.getTokenAccount(
           connection,
-          wallet.publicKey,
+          (wallet as any).publicKey,
           tokenBMintPubkey
         );
 
@@ -158,22 +161,23 @@ export function SwapCard(): React.ReactNode {
       if (!connection) return;
 
       try {
-        const provider = new AnchorProvider(connection, wallet || {} as any, {
-          commitment: "processed",
-        });
+        const provider = new AnchorProvider(
+          connection,
+          (wallet || {}) as unknown as AnchorWallet,
+          { commitment: "processed" }
+        );
 
-        const programId = new PublicKey("6cgLhxNjQ1AqpVwwKm9vecXtn5TGKDJ4mPdjzDZtbfKf");
+        const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
         const program = new Program(IDL, programId, provider);
 
         const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
         const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
-
         const [poolAddress] = await PublicKey.findProgramAddress(
           [Buffer.from("pool"), tokenAMintPubkey.toBuffer(), tokenBMintPubkey.toBuffer()],
           programId
         );
 
-        const pool = await program.account.pool.fetch(poolAddress);
+        const pool = await (program as any).account.pool.fetch(poolAddress);
 
         const currentPrice =
           pool.tokenBReserve > 0n && pool.tokenAReserve > 0n
