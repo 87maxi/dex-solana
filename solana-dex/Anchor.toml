@@ -1,6 +1,6 @@
 [toolchain]
 anchor_version = "0.32.1"
-package_manager = "yarn"
+package_manager = "npm"
 
 [features]
 resolution = true
@@ -13,7 +13,7 @@ solana_dex = "6cgLhxNjQ1AqpVwwKm9vecXtn5TGKDJ4mPdjzDZtbfKf"
 url = "https://api.apr.dev"
 
 [provider]
-cluster = "localnet"
+cluster = "http://localhost:8090"
 wallet = "~/.config/solana/id.json"
 
 [scripts]
