@@ -111,6 +111,9 @@ pub mod solana_dex {
         token_a_amount: u64,
         token_b_amount: u64,
     ) -> Result<()> {
+        // Ensure pool is already initialized
+        require!(ctx.accounts.pool.is_initialized, ErrorCode::InvalidPool);
+        
         let total_supply = ctx.accounts.lp_mint.supply;
 
         let lp_tokens_to_mint = if total_supply == 0 {
