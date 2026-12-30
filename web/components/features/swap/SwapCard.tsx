@@ -19,6 +19,8 @@ import { PublicKey } from "@solana/web3.js";
 import { IDL } from "@/lib/types/solana-dex";
 import { Program, AnchorProvider, type Wallet as AnchorWallet } from "@coral-xyz/anchor";
 import { motion, AnimatePresence } from "framer-motion";
+import { logger } from "@/lib/utils/logger";
+import { calculateFeeBreakdown, FEE_DENOMINATOR, TOTAL_FEE_RATE } from "@/lib/constants";
 
 interface TokenBalance {
   tokenA: bigint;
@@ -148,7 +150,7 @@ export function SwapCard(): React.ReactNode {
 
         setBalances({ tokenA: tokenABalance, tokenB: tokenBBalance, lpTokens: lpBalance });
       } catch (err) {
-        console.error("Error fetching balances:", err);
+        logger.warn("Error fetching balances", err, "SwapCard.fetchBalances");
       }
     };
 
@@ -190,7 +192,7 @@ export function SwapCard(): React.ReactNode {
           currentPrice,
         });
       } catch (err) {
-        console.error("Error fetching pool data:", err);
+        logger.warn("Error fetching pool data", err, "SwapCard.fetchPoolData");
       }
     };
 
@@ -210,21 +212,21 @@ export function SwapCard(): React.ReactNode {
       return;
     }
 
+    // Use unified fee calculation from constants (matches fees.rs)
+    const feeBreakdown = calculateFeeBreakdown(parsedAmount);
+    
     // Calculate amount out from pool reserves
     const reserveIn = tokenIn === 0 ? poolData.tokenAReserve : poolData.tokenBReserve;
     const reserveOut = tokenIn === 0 ? poolData.tokenBReserve : poolData.tokenAReserve;
 
-    // Apply 0.3% fee (997/1000)
+    // Apply fee (997/1000 = 0.3% fee)
     const amountInAfterFee = (parsedAmount * 997n) / 1000n;
     const estimatedOut = (amountInAfterFee * reserveOut) / (reserveIn + amountInAfterFee);
 
     // Calculate price impact
-    const priceImpact = calculatePriceImpact(parsedAmount, reserveIn, reserveOut, 30);
+    const priceImpact = calculatePriceImpact(parsedAmount, reserveIn, reserveOut, Number(TOTAL_FEE_RATE) * 10);
 
-    // Calculate fee
-    const fee = (parsedAmount * 3n) / 1000n;
-
-    setSwapEstimate({ estimatedOut, priceImpact, fee });
+    setSwapEstimate({ estimatedOut, priceImpact, fee: feeBreakdown.total });
   }, [amount, poolData, tokenIn]);
 
   // Check if price impact is dangerous
@@ -274,7 +276,7 @@ export function SwapCard(): React.ReactNode {
       setStatus("");
       alert(`Swap successful! Transaction: ${txHash}`);
     } catch (err) {
-      console.error("Swap error:", err);
+      logger.error("Swap error", err, "SwapCard.handleSwap");
       setStatus((err instanceof Error ? err.message : String(err)).slice(0, 120));
     } finally {
       setBusy(false);

@@ -7,6 +7,7 @@ import {
 } from '@solana/wallet-adapter-wallets';
 import { SOLANA_RPC_URL, WALLET_PRIORITY } from './contracts';
 import { useEffect, useState } from 'react';
+import { logger } from '@/lib/utils/logger';
 
 // Supported wallet types
 type SupportedWallet = 'phantom' | 'solflare' | 'glow' | 'sollet';
@@ -27,7 +28,7 @@ export function SolanaWalletAdapterProvider({ children }: { children: React.Reac
       try {
         adapters.push(new PhantomWalletAdapter());
       } catch (err) {
-        console.warn('Phantom wallet not available');
+        logger.warn('Phantom wallet not available', err, 'WalletAdapterProvider');
       }
     }
 
@@ -36,7 +37,7 @@ export function SolanaWalletAdapterProvider({ children }: { children: React.Reac
       try {
         adapters.push(new SolflareWalletAdapter());
       } catch (err) {
-        console.warn('Solflare wallet not available');
+        logger.warn('Solflare wallet not available', err, 'WalletAdapterProvider');
       }
     }
 
@@ -47,7 +48,7 @@ export function SolanaWalletAdapterProvider({ children }: { children: React.Reac
         const { GlowWalletAdapter } = require('@solana/wallet-adapter-wallets');
         adapters.push(new GlowWalletAdapter());
       } catch {
-        console.warn('Glow wallet not available');
+        logger.warn('Glow wallet not available', undefined, 'WalletAdapterProvider');
       }
     }
 
@@ -60,7 +61,7 @@ export function SolanaWalletAdapterProvider({ children }: { children: React.Reac
         wallets={walletAdapters}
         autoConnect={true}
         onError={(error) => {
-          console.error('Wallet error:', error.message);
+          logger.error('Wallet error', error, 'SolanaWalletProvider');
           // Graceful error handling - show UI error instead of crashing
         }}
       >

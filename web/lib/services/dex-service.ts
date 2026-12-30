@@ -23,6 +23,8 @@ import {
   calculatePriceImpact,
   fmt,
 } from "@/lib/utils";
+import { logger } from "@/lib/utils/logger";
+import { calculateSwapOutput, calculateFeeBreakdown } from "@/lib/constants";
 
 export class DEXService {
   /**
@@ -110,7 +112,7 @@ export class DEXService {
         currentPrice,
       };
     } catch (error) {
-      console.error("Error fetching pool data:", error);
+      logger.error("Error fetching pool data", error);
       return null;
     }
   }
@@ -207,7 +209,7 @@ export class DEXService {
           tokenInIsA
         );
 
-        console.log("Swap simulation:", {
+        logger.debug("Swap simulation", {
           estimatedOut: fmt(simulated.estimatedOut),
           priceImpact: `${simulated.priceImpact.toFixed(2)}%`,
           fee: fmt(simulated.fee),
@@ -232,8 +234,16 @@ export class DEXService {
 
       return tx;
     } catch (error) {
-      console.error("Swap error:", error);
-      throw error;
+      logger.error("Swap transaction failed", error, "DEXService.solanaSwap");
+      throw new Error(
+        `Swap transaction failed: ${
+          error instanceof Error ? error.message : String(error)
+        }\n\nPlease ensure:\n` +
+          `- Wallet is connected with sufficient balance\n` +
+          `- Associated token accounts exist\n` +
+          `- Slippage tolerance is sufficient\n` +
+          `- Program is deployed correctly`
+      );
     }
   }
 
@@ -261,15 +271,19 @@ export class DEXService {
     const reserveIn = tokenInIsA ? pool.tokenAReserve : pool.tokenBReserve;
     const reserveOut = tokenInIsA ? pool.tokenBReserve : pool.tokenAReserve;
 
-    // Calculate amount out (from on-chain logic)
-    const feeNumerator = 997n; // 1000 - 3 (0.3%)
-    const feeDenominator = 1000n;
-
-    const amountInAfterFee =
-      (amountIn * feeNumerator) / feeDenominator;
-
-    const estimatedOut =
-      (amountInAfterFee * reserveOut) / (reserveIn + amountInAfterFee);
+    // Use unified fee calculation from constants (matches fees.rs)
+    const feeBreakdown = calculateFeeBreakdown(amountIn);
+    
+    // Apply fee (same logic as backend)
+    const amountInAfterFee = (amountIn * 997n) / 1000n;
+    
+    // Calculate output using constant product formula
+    const estimatedOut = calculateSwapOutput(
+      reserveIn,
+      reserveOut,
+      amountIn,
+      30 // 0.3% in basis points
+    );
 
     // Calculate price impact
     const priceImpact = calculatePriceImpact(
@@ -279,10 +293,7 @@ export class DEXService {
       30 // 0.3% = 30 bps
     );
 
-    // Calculate fee
-    const fee = (amountIn * 3n) / 1000n;
-
-    return { estimatedOut, priceImpact, fee };
+    return { estimatedOut, priceImpact, fee: feeBreakdown.total };
   }
 
   /**
@@ -359,7 +370,12 @@ export class DEXService {
         !dexTokenB ||
         !userLpToken
       ) {
-        throw new Error("Token accounts not found.");
+        throw new Error(
+          "Token accounts not found. Please ensure:\n" +
+            `- Wallet is connected\n` +
+            `- Associated token accounts exist for both tokens\n` +
+            `- Program is deployed and pool is initialized`
+        );
       }
 
       const tx = await program.methods
@@ -382,8 +398,16 @@ export class DEXService {
 
       return tx;
     } catch (error) {
-      console.error("Add liquidity error:", error);
-      throw error;
+      logger.error("Add liquidity transaction failed", error, "DEXService.solanaAddLiquidity");
+      throw new Error(
+        `Add liquidity transaction failed: ${
+          error instanceof Error ? error.message : String(error)
+        }\n\nPlease ensure:\n` +
+          `- Wallet is connected with sufficient balance\n` +
+          `- Associated token accounts exist\n` +
+          `- Pool is initialized\n` +
+          `- Both token amounts are positive`
+      );
     }
   }
 
@@ -459,7 +483,13 @@ export class DEXService {
         !dexTokenB ||
         !userLpToken
       ) {
-        throw new Error("Token accounts not found.");
+        throw new Error(
+          "Token accounts not found. Please ensure:\n" +
+            `- Wallet is connected\n` +
+            `- LP token account exists\n` +
+            `- Associated token accounts exist for both tokens\n` +
+            `- You have sufficient LP tokens to remove`
+        );
       }
 
       const tx = await program.methods
@@ -482,8 +512,15 @@ export class DEXService {
 
       return tx;
     } catch (error) {
-      console.error("Remove liquidity error:", error);
-      throw error;
+      logger.error("Remove liquidity transaction failed", error, "DEXService.solanaRemoveLiquidity");
+      throw new Error(
+        `Remove liquidity transaction failed: ${
+          error instanceof Error ? error.message : String(error)
+        }\n\nPlease ensure:\n` +
+          `- Wallet is connected\n` +
+          `- You have sufficient LP tokens\n` +
+          `- Pool is healthy and has sufficient reserves`
+      );
     }
   }
 
@@ -541,7 +578,12 @@ export class DEXService {
       );
 
       if (!ownerTokenA || !ownerTokenB || !dexTokenA || !dexTokenB) {
-        throw new Error("Token accounts not found.");
+        throw new Error(
+          "Token accounts not found. Please ensure:\n" +
+            `- Wallet is connected\n` +
+            `- Owner token accounts exist for both tokens\n` +
+            `- You are the pool authority (owner)`
+        );
       }
 
       const tx = await program.methods
@@ -562,8 +604,15 @@ export class DEXService {
 
       return tx;
     } catch (error) {
-      console.error("Withdraw protocol fees error:", error);
-      throw error;
+      logger.error("Withdraw protocol fees transaction failed", error, "DEXService.withdrawProtocolFees");
+      throw new Error(
+        `Withdraw protocol fees transaction failed: ${
+          error instanceof Error ? error.message : String(error)
+        }\n\nPlease ensure:\n` +
+          `- Wallet is connected\n` +
+          `- You are the pool authority (owner)\n` +
+          `- There are accumulated fees to withdraw`
+      );
     }
   }
 
@@ -665,7 +714,7 @@ export class DEXService {
         protocolFeesB: pool.protocolFeeB,
       };
     } catch (error) {
-      console.error("Error fetching pool data:", error);
+      logger.error("Error fetching pool data", error, "DEXService.getSolanaPoolData");
       throw error;
     }
   }

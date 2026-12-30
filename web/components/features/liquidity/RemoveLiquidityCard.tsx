@@ -13,6 +13,7 @@ import { PublicKey } from "@solana/web3.js";
 import { IDL } from "@/lib/types/solana-dex";
 import { Program, AnchorProvider, type Wallet as AnchorWallet } from "@coral-xyz/anchor";
 import { DollarSignIcon, TrendingDownIcon } from "lucide-react";
+import { logger } from "@/lib/utils/logger";
 
 interface TokenBalance {
   tokenA: bigint;
@@ -83,7 +84,7 @@ export function RemoveLiquidityCard(): React.ReactNode {
         }
         setBalances({ tokenA: tokenABalance, tokenB: tokenBBalance, lpTokens: lpBalance });
       } catch (err) {
-        console.error("Error fetching balances:", err);
+        logger.warn("Error fetching balances", err, "RemoveLiquidityCard.fetchBalances");
       }
     };
     fetchBalances();
@@ -111,7 +112,7 @@ export function RemoveLiquidityCard(): React.ReactNode {
           totalLpSupply: pool.totalLpSupply,
         });
       } catch (err) {
-        console.error("Error fetching pool data:", err);
+        logger.warn("Error fetching pool data", err, "RemoveLiquidityCard.fetchPoolData");
       }
     };
     fetchPoolData();
@@ -151,7 +152,7 @@ export function RemoveLiquidityCard(): React.ReactNode {
       setStatus("");
       alert(`Liquidity removed successfully! Transaction: ${txHash}`);
     } catch (err) {
-      console.error("Remove liquidity error:", err);
+      logger.error("Remove liquidity error", err, "RemoveLiquidityCard.handleRemoveLiquidity");
       setStatus((err instanceof Error ? err.message : String(err)).slice(0, 120));
     } finally {
       setBusy(false);

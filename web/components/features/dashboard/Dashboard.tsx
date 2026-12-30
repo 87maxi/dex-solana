@@ -12,6 +12,7 @@ import { Program, AnchorProvider } from "@coral-xyz/anchor";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChartGráfico } from "@/components/ui/ChartGráfico";
 import { Loader2Icon, TrendingUpIcon, UsersIcon, DollarSignIcon } from "lucide-react";
+import { logger } from "@/lib/utils/logger";
 
 interface TokenBalance {
   tokenA: bigint;
@@ -97,7 +98,7 @@ export function Dashboard(): React.ReactNode {
           protocolFeesB: data.protocolFeesB,
         });
       } catch (err) {
-        console.error("Error fetching pool data:", err);
+        logger.warn("Error fetching pool data", err, "Dashboard.fetchPoolData");
         setError("Failed to fetch pool data. Please try again.");
       } finally {
         setIsLoading(false);

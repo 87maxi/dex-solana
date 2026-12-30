@@ -17,6 +17,7 @@ import { PublicKey } from "@solana/web3.js";
 import { IDL } from "@/lib/types/solana-dex";
 import { Program, AnchorProvider, type Wallet as AnchorWallet } from "@coral-xyz/anchor";
 import { PlusCircleIcon, TrendingUpIcon } from "lucide-react";
+import { logger } from "@/lib/utils/logger";
 
 interface TokenBalance {
   tokenA: bigint;
@@ -93,7 +94,7 @@ export function AddLiquidityCard(): React.ReactNode {
         }
         setBalances({ tokenA: tokenABalance, tokenB: tokenBBalance, lpTokens: lpBalance });
       } catch (err) {
-        console.error("Error fetching balances:", err);
+        logger.warn("Error fetching balances", err, "AddLiquidityCard.fetchBalances");
       }
     };
     fetchBalances();
@@ -122,7 +123,7 @@ export function AddLiquidityCard(): React.ReactNode {
           isInitialized: pool.isInitialized,
         });
       } catch (err) {
-        console.error("Error fetching pool data:", err);
+        logger.warn("Error fetching pool data", err, "AddLiquidityCard.fetchPoolData");
       }
     };
     fetchPoolData();
@@ -177,7 +178,7 @@ export function AddLiquidityCard(): React.ReactNode {
       setStatus("");
       alert(`Liquidity added successfully! Transaction: ${txHash}`);
     } catch (err) {
-      console.error("Add liquidity error:", err);
+      logger.error("Add liquidity error", err, "AddLiquidityCard.handleAddLiquidity");
       setStatus((err instanceof Error ? err.message : String(err)).slice(0, 120));
     } finally {
       setBusy(false);
