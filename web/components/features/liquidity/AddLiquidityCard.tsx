@@ -15,7 +15,7 @@ import {
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
 import { IDL } from "@/lib/types/solana-dex";
-import { Program, AnchorProvider, type Wallet as AnchorWallet } from "@coral-xyz/anchor";
+import { Program, AnchorProvider } from "@coral-xyz/anchor";
 import { PlusCircleIcon, TrendingUpIcon } from "lucide-react";
 import { logger } from "@/lib/utils/logger";
 
@@ -104,7 +104,11 @@ export function AddLiquidityCard(): React.ReactNode {
     const fetchPoolData = async () => {
       if (!connection) return;
       try {
-        const provider = new AnchorProvider(connection, wallet || ({} as any), { commitment: "processed" });
+        const provider = new AnchorProvider(
+          connection,
+          (wallet || {}) as any,
+          { commitment: "processed" }
+        );
         const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
         const program = new Program(IDL, programId, provider);
 
