@@ -178,8 +178,10 @@ export function ChartGráfico({
     const chartData = data || generateMockData();
     seriesApiRef.current.setData(chartData);
 
-    // Auto-scale to fit data
-    chartApiRef.current?.fitContent();
+    // Auto-scale to fit data (check if fitContent method exists)
+    if (chartApiRef.current && typeof chartApiRef.current.fitContent === 'function') {
+      chartApiRef.current.fitContent();
+    }
   }, [data, generateMockData]);
 
   // Handle timeframe change
