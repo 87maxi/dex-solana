@@ -632,8 +632,15 @@ export class DEXService {
     protocolFeesB: bigint;
   }> {
     try {
-      if (!wallet.publicKey || !connection) {
-        throw new Error("Wallet or connection not ready");
+      // Validate wallet has publicKey and connection exists
+      if (!wallet.publicKey) {
+        logger.warn("Wallet not connected - no publicKey available", undefined, "DEXService.getSolanaPoolData");
+        throw new Error("Wallet not connected");
+      }
+
+      if (!connection) {
+        logger.warn("Connection not available", undefined, "DEXService.getSolanaPoolData");
+        throw new Error("Connection not available");
       }
 
       const provider = new AnchorProvider(connection, wallet as unknown as WalletAdapter, {
@@ -708,7 +715,13 @@ export class DEXService {
         protocolFeesB: pool.protocolFeeB,
       };
     } catch (error) {
-      logger.error("Error fetching pool data", error, "DEXService.getSolanaPoolData");
+      // Log as warn for wallet/connection issues, error for actual failures
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (errorMessage.includes("Wallet not connected") || errorMessage.includes("Connection not available")) {
+        logger.warn(errorMessage, undefined, "DEXService.getSolanaPoolData");
+      } else {
+        logger.error("Error fetching pool data", error, "DEXService.getSolanaPoolData");
+      }
       throw error;
     }
   }
