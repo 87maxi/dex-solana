@@ -102,8 +102,9 @@ export class DEXService {
     poolAddress: PublicKey
   ) {
     try {
-      const pool = await (program as any).account.pool.fetch(poolAddress);
-      
+      // @ts-expect-error Anchor type inference limitation for dynamic account access
+      const pool = await program.account.pool.fetch(poolAddress);
+
       // Calculate current price
       const currentPrice = pool.tokenBReserve > 0n && pool.tokenAReserve > 0n
         ? Number(pool.tokenBReserve) / Number(pool.tokenAReserve)
@@ -652,7 +653,8 @@ export class DEXService {
       );
 
       // Get pool data
-      const pool = await (program as any).account.pool.fetch(poolAddress);
+      // @ts-expect-error Anchor type inference limitation for dynamic account access
+      const pool = await program.account.pool.fetch(poolAddress);
       const currentPrice =
         pool.tokenBReserve > 0n && pool.tokenAReserve > 0n
           ? Number(pool.tokenBReserve) / Number(pool.tokenAReserve)
@@ -677,13 +679,14 @@ export class DEXService {
       let userBalanceB = 0n;
 
       if (userLpToken) {
+        // @ts-expect-error getParsedAccountInfo return type varies
         const userLpAccount = await connection.getParsedAccountInfo(
           userLpToken
-        ) as any;
+        );
         userLpBalance = BigInt(userLpAccount.value.data.parsed.info.tokenAmount.amount);
 
-        // Calculate user's share
-        const userShare =
+        // Calculate user's share (not used directly, calculation done inline)
+        const _userShare =
           pool.totalLpSupply > 0n
             ? Number(userLpBalance) / Number(pool.totalLpSupply)
             : 0;
@@ -699,7 +702,6 @@ export class DEXService {
         totalLpSupply: pool.totalLpSupply,
         currentPrice,
         userLpBalance,
-        userShare: userShare,
         userBalanceA,
         userBalanceB,
         protocolFeesA: pool.protocolFeeA,

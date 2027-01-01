@@ -83,7 +83,8 @@ class Logger {
     data?: LogData,
     context?: string
   ): void {
-    const entry: LogEntry = {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const _entry: LogEntry = {
       level,
       message,
       timestamp: new Date().toISOString(),

@@ -7,8 +7,6 @@
 // NOTE: Program ID is imported from web/lib/config/contracts.ts for configuration
 // This prevents hardcoded values and allows different deployments to use different program IDs
 
-import { PublicKey } from "@solana/web3.js";
-
 export interface SolanaDexIDL {
   version: string;
   name: string;

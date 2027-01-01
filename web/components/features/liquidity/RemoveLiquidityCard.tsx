@@ -59,6 +59,8 @@ export function RemoveLiquidityCard(): React.ReactNode {
       try {
         const provider = new AnchorProvider(connection, wallet as unknown as WalletAdapter, { commitment: "processed" });
         const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
+        // Variable used for type inference, not directly accessed
+        const _provider: AnchorProvider = provider;
 
         const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
         const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);

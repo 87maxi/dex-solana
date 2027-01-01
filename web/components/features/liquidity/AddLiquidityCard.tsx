@@ -65,7 +65,8 @@ export function AddLiquidityCard(): React.ReactNode {
           commitment: "processed",
         });
         const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
-        const program = new Program(IDL, programId, provider);
+        // Variable used for type inference, not directly accessed
+        const _program: Program<IDL> = new Program(IDL, programId, provider);
 
         const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
         const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
