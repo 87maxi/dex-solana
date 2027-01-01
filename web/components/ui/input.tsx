@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
@@ -9,12 +9,12 @@ const inputVariants = cva(
   {
     variants: {
       variant: {
-        default: 
+        default:
           "border-input bg-background shadow-sm " +
           "placeholder:text-muted-foreground " +
           "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/20 focus-visible:border-ring/60 focus-visible:bg-background/95 " +
           "disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed",
-        outline: 
+        outline:
           "border-input bg-background " +
           "placeholder:text-muted-foreground " +
           "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/20 focus-visible:border-ring/60 " +
@@ -30,7 +30,6 @@ const inputVariants = cva(
 export interface InputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size'>,
     VariantProps<typeof inputVariants> {
-  asChild?: boolean;
   label?: string;
   error?: string;
   success?: string;
@@ -38,24 +37,26 @@ export interface InputProps
 }
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ 
-    className, 
-    variant, 
-    asChild = false,
+  ({
+    className,
+    variant,
     label,
     error,
     success,
     loading,
-    id,
-    ...props 
+    id: propId,
+    name,
+    ...props
   }, ref) => {
-    const inputId = id || props.name || `input-${Math.random().toString(36).substr(2, 9)}`;
-    
+    // Use useMemo to generate a stable ID if none is provided
+    // Use a combination of name and propId for consistency
+    const inputId = useMemo(() => propId || name || crypto.randomUUID(), [name, propId]);
+
     return (
       <div className="w-full">
         {label && (
-          <label 
-            htmlFor={inputId} 
+          <label
+            htmlFor={inputId}
             className="block text-sm font-medium text-foreground mb-1.5 flex items-center gap-1.5"
           >
             {label}

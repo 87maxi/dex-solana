@@ -15,6 +15,13 @@ export enum LogLevel {
 }
 
 /**
+ * Log data interface - can be any serializable data
+ */
+interface LogData {
+  [key: string]: unknown;
+}
+
+/**
  * Log entry interface
  */
 interface LogEntry {
@@ -22,7 +29,7 @@ interface LogEntry {
   message: string;
   timestamp: string;
   context?: string;
-  data?: any;
+  data?: LogData;
 }
 
 /**
@@ -44,7 +51,7 @@ class Logger {
   /**
    * Debug level - detailed information for debugging
    */
-  debug(message: string, data?: any, context?: string): void {
+  debug(message: string, data?: LogData, context?: string): void {
     if (!this.isDevelopment) return;
     this.log(LogLevel.DEBUG, message, data, context);
   }
@@ -52,28 +59,28 @@ class Logger {
   /**
    * Info level - informational messages
    */
-  info(message: string, data?: any, context?: string): void {
+  info(message: string, data?: LogData, context?: string): void {
     this.log(LogLevel.INFO, message, data, context);
   }
 
   /**
    * Warn level - warning messages
    */
-  warn(message: string, data?: any, context?: string): void {
+  warn(message: string, data?: LogData, context?: string): void {
     this.log(LogLevel.WARN, message, data, context);
   }
 
   /**
    * Error level - error messages
    */
-  error(message: string, data?: any, context?: string): void {
+  error(message: string, data?: LogData, context?: string): void {
     this.log(LogLevel.ERROR, message, data, context);
   }
 
   private log(
     level: LogLevel,
     message: string,
-    data?: any,
+    data?: LogData,
     context?: string
   ): void {
     const entry: LogEntry = {
@@ -110,11 +117,11 @@ export const logger = new Logger();
 export function createLogger(context: string): Logger {
   const loggerInstance = new Logger();
   const originalLog = loggerInstance.log.bind(loggerInstance);
-  
+
   return {
-    debug: (message: string, data?: any) => originalLog(LogLevel.DEBUG, message, data, context),
-    info: (message: string, data?: any) => originalLog(LogLevel.INFO, message, data, context),
-    warn: (message: string, data?: any) => originalLog(LogLevel.WARN, message, data, context),
-    error: (message: string, data?: any) => originalLog(LogLevel.ERROR, message, data, context),
+    debug: (message: string, data?: LogData) => originalLog(LogLevel.DEBUG, message, data, context),
+    info: (message: string, data?: LogData) => originalLog(LogLevel.INFO, message, data, context),
+    warn: (message: string, data?: LogData) => originalLog(LogLevel.WARN, message, data, context),
+    error: (message: string, data?: LogData) => originalLog(LogLevel.ERROR, message, data, context),
   };
 }

@@ -1,0 +1,287 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  CARGO_TERM_COLOR: always
+  SOLANA_VERSION: "1.18"
+  RUST_TOOLCHAIN: "stable"
+
+jobs:
+  # ============================================================================
+  # JOB 1: Backend - Rust & Anchor Build & Test
+  # ============================================================================
+  backend-build-test:
+    name: Backend (Rust/Anchor)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+          target: wasm32-unknown-unknown
+
+      - name: Install Solana
+        uses: metasol-lab/setup-solana@v1
+        with:
+          version: "1.18.17"
+
+      - name: Install Anchor
+        run: |
+          curl -L https://anchor.projectserum.com/cli/install.sh | bash
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "yarn"
+
+      - name: Install Dependencies (Backend)
+        working-directory: ./solana-dex
+        run: yarn install --frozen-lockfile
+
+      - name: Build Program (Release)
+        working-directory: ./solana-dex
+        run: cargo build --release --target wasm32-unknown-unknown
+
+      - name: Deploy Program (Localnet)
+        working-directory: ./solana-dex
+        run: |
+          anchor build
+          anchor deploy --provider.cluster localnet
+
+      - name: Run Clippy Linter
+        working-directory: ./solana-dex
+        run: cargo clippy -- -D warnings
+
+      - name: Run Rustfmt Check
+        working-directory: ./solana-dex
+        run: cargo fmt --all -- --check
+
+      - name: Run Unit Tests (Rust)
+        working-directory: ./solana-dex
+        run: cargo test --package solana-dex
+
+      - name: Run Integration Tests (TypeScript)
+        working-directory: ./solana-dex
+        run: yarn test
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: program-release
+          path: |
+            solana-dex/target/deploy/solana_dex.so
+            solana-dex/target/idl/solana_dex.json
+          retention-days: 30
+
+  # ============================================================================
+  # JOB 2: Frontend - Build & Lint
+  # ============================================================================
+  frontend-build-lint:
+    name: Frontend (Next.js)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "yarn"
+
+      - name: Install Dependencies (Frontend)
+        working-directory: ./web
+        run: yarn install --frozen-lockfile
+
+      - name: Run ESLint
+        working-directory: ./web
+        run: yarn lint
+
+      - name: Build Frontend
+        working-directory: ./web
+        run: yarn build
+
+      - name: Upload Frontend Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-build
+          path: |
+            web/.next
+            web/out
+          retention-days: 30
+
+  # ============================================================================
+  # JOB 3: Code Quality & Security
+  # ============================================================================
+  code-quality:
+    name: Code Quality & Security
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Install Solana
+        uses: metasol-lab/setup-solana@v1
+        with:
+          version: "1.18.17"
+
+      - name: Install Anchor
+        run: |
+          curl -L https://anchor.projectserum.com/cli/install.sh | bash
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Dependencies
+        run: |
+          yarn install --frozen-lockfile
+          cd solana-dex && yarn install --frozen-lockfile
+          cd ../web && yarn install --frozen-lockfile
+
+      - name: Run Security Audit
+        working-directory: ./solana-dex/tests
+        run: bash security-audit.sh
+
+      - name: Run Security Fuzzing Tests
+        working-directory: ./solana-dex
+        run: |
+          echo "Skipping fuzzing tests in CI (time-limited)"
+          # Uncomment for longer CI runs:
+          # yarn run ts-mocha -p ./tsconfig.json -t 60000 "tests/security-fuzzing-tests.ts"
+
+      - name: Upload Security Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-report
+          path: |
+            solana-dex/tests/security-audit-report.md
+          if-no-files-found: ignore
+
+  # ============================================================================
+  # JOB 4: Documentation Validation
+  # ============================================================================
+  docs-validation:
+    name: Documentation Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Documentation
+        run: |
+          echo "Validating documentation..."
+          
+          # Check key documentation files exist
+          if [ ! -f "README.md" ]; then
+            echo "❌ README.md not found"
+            exit 1
+          fi
+          
+          if [ ! -f "@docs/MASTER_DOCUMENTATION.md" ]; then
+            echo "⚠️  @docs/MASTER_DOCUMENTATION.md not found (optional)"
+          fi
+          
+          if [ ! -f "solana-dex/programs/solana-dex/src/lib.rs" ]; then
+            echo "❌ Program source not found"
+            exit 1
+          fi
+          
+          if [ ! -f "web/package.json" ]; then
+            echo "❌ Frontend package.json not found"
+            exit 1
+          fi
+          
+          echo "✅ All required documentation and source files present"
+
+  # ============================================================================
+  # JOB 5: Build Verification (Production)
+  # ============================================================================
+  production-build:
+    name: Production Build
+    runs-on: ubuntu-latest
+    needs: [backend-build-test, frontend-build-lint, code-quality]
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Solana
+        uses: metasol-lab/setup-solana@v1
+        with:
+          version: "1.18.17"
+
+      - name: Install Anchor
+        run: |
+          curl -L https://anchor.projectserum.com/cli/install.sh | bash
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Dependencies
+        run: |
+          cd solana-dex && yarn install --frozen-lockfile
+          cd ../web && yarn install --frozen-lockfile
+
+      - name: Production Build (All)
+        run: |
+          cd solana-dex && anchor build
+          cd ../web && yarn build
+
+      - name: Verify Build Outputs
+        run: |
+          echo "Verifying production build..."
+          
+          if [ -f "solana-dex/target/deploy/solana_dex.so" ]; then
+            echo "✅ Program binary generated"
+            ls -lh solana-dex/target/deploy/solana_dex.so
+          else
+            echo "❌ Program binary not found"
+            exit 1
+          fi
+          
+          if [ -f "web/.next" ]; then
+            echo "✅ Frontend build completed"
+            ls -lh web/.next
+          else
+            echo "❌ Frontend build output not found"
+            exit 1
+          fi
+
+      - name: Upload Final Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-build
+          path: |
+            solana-dex/target/deploy/solana_dex.so
+            solana-dex/target/idl/solana_dex.json
+            web/.next
+          retention-days: 90

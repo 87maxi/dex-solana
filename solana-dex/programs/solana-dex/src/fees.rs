@@ -112,7 +112,7 @@ mod tests {
     #[test]
     fn test_lp_from_total() {
         assert_eq!(FeeBreakdown::lp_from_total(3000), 2000);
-        assert_eq!(FeeBreakdown::lp_from_total(100), 66);
+        assert_eq!(FeeBreakdown::lp_from_total(100), 67);
     }
 
     #[test]

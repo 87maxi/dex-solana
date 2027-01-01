@@ -4,20 +4,18 @@ import { useState, useEffect } from "react";
 import { useAgnosticWallet } from "@/providers/AgnosticWalletProvider";
 import { DEXService } from "@/lib/services/dex-service";
 import { fmt } from "@/lib/utils";
-import { SOLANA_TOKEN_A_MINT, SOLANA_TOKEN_B_MINT } from "@/lib/config/contracts";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { PublicKey } from "@solana/web3.js";
-import { IDL } from "@/lib/types/solana-dex";
-import { Program, AnchorProvider } from "@coral-xyz/anchor";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { ChartGráfico } from "@/components/ui/ChartGráfico";
-import { Loader2Icon, TrendingUpIcon, UsersIcon, DollarSignIcon } from "lucide-react";
+import { TrendingUpIcon, UsersIcon, DollarSignIcon } from "lucide-react";
 import { logger } from "@/lib/utils/logger";
 
-interface TokenBalance {
-  tokenA: bigint;
-  tokenB: bigint;
-  lpTokens: bigint;
+interface PricePoint {
+  time: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
 }
 
 export function Dashboard(): React.ReactNode {
@@ -40,7 +38,7 @@ export function Dashboard(): React.ReactNode {
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [chartData, setChartData] = useState<any[]>([]);
+  const [chartData, setChartData] = useState<PricePoint[]>([]);
 
   // Generate mock chart data
   useEffect(() => {

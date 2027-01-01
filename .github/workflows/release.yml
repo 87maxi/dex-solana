@@ -1,0 +1,260 @@
+name: Release & Deployment
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      cluster:
+        description: "Target cluster (devnet/testnet/mainnet-beta)"
+        required: true
+        default: "devnet"
+        type: choice
+        options:
+          - devnet
+          - testnet
+          - mainnet-beta
+
+env:
+  CLUSTER: ${{ github.event.inputs.cluster || 'devnet' }}
+  PROGRAM_ID: 6cgLhxNjQ1AqpVwwKm9vecXtn5TGKDJ4mPdjzDZtbfKf
+
+jobs:
+  # ============================================================================
+  # JOB 1: Build Release Artifacts
+  # ============================================================================
+  build-release:
+    name: Build Release Artifacts
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Install Solana
+        uses: metasol-lab/setup-solana@v1
+        with:
+          version: "1.18.17"
+
+      - name: Install Anchor
+        run: |
+          curl -L https://anchor.projectserum.com/cli/install.sh | bash
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Dependencies
+        run: |
+          cd solana-dex && yarn install --frozen-lockfile
+          cd ../web && yarn install --frozen-lockfile
+
+      - name: Build Program (Release)
+        working-directory: ./solana-dex
+        run: |
+          cargo build --release --target wasm32-unknown-unknown
+          cargo clippy -- -D warnings
+
+      - name: Build Frontend
+        working-directory: ./web
+        run: yarn build
+
+      - name: Create Release Archive
+        run: |
+          mkdir -p release-artifacts
+          cp solana-dex/target/deploy/solana_dex.so release-artifacts/
+          cp solana-dex/target/idl/solana_dex.json release-artifacts/
+          cp solana-dex/Anchor.toml release-artifacts/
+          
+          if [ -d "web/.next" ]; then
+            cp -r web/.next release-artifacts/
+          fi
+
+      - name: Upload Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.event.release.tag_name || github.run_number }}
+          path: release-artifacts/
+          retention-days: 90
+
+  # ============================================================================
+  # JOB 2: Deploy to Devnet/Testnet
+  # ============================================================================
+  deploy-to-testnet:
+    name: Deploy to ${{ env.CLUSTER }}
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
+
+    environment:
+      name: ${{ env.CLUSTER }}
+      url: https://solana.com/
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Solana
+        uses: metasol-lab/setup-solana@v1
+        with:
+          version: "1.18.17"
+
+      - name: Install Anchor
+        run: |
+          curl -L https://anchor.projectserum.com/cli/install.sh | bash
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Configure Solana CLI
+        run: |
+          solana config set --url https://${{ env.CLUSTER }}.solana.com
+          solana config get
+
+      - name: Generate Key Pair (if not exists)
+        run: |
+          if [ ! -f ~/.config/solana/id.json ]; then
+            solana-keygen new --no-passphrase -o ~/.config/solana/id.json
+            echo "⚠️  New keypair generated. Add it to repository secrets for production!"
+          fi
+
+      - name: Install Dependencies
+        run: |
+          cd solana-dex && yarn install --frozen-lockfile
+          cd ../web && yarn install --frozen-lockfile
+
+      - name: Deploy Program
+        working-directory: ./solana-dex
+        run: |
+          anchor deploy --provider.cluster ${{ env.CLUSTER }}
+          echo "✅ Program deployed to ${{ env.CLUSTER }}"
+
+      - name: Sync Keys
+        working-directory: ./solana-dex
+        run: anchor keys sync
+
+      - name: Verify Deployment
+        working-directory: ./solana-dex
+        run: |
+          PROGRAM_ID=$(grep -A1 "programs.localnet" Anchor.toml | tail -1 | awk '{print $2}')
+          echo "Program ID: $PROGRAM_ID"
+          solana program show $PROGRAM_ID --url https://${{ env.CLUSTER }}.solana.com
+
+      - name: Update Frontend Configuration
+        working-directory: ./web
+        run: |
+          echo "Frontend deployment to ${{ env.CLUSTER }}"
+          # Update NEXT_PUBLIC_DEX_PROGRAM_ID in environment
+          # This would typically be handled in a separate step
+
+      - name: Build Frontend
+        working-directory: ./web
+        run: yarn build
+
+      - name: Deployment Summary
+        run: |
+          echo "## Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Cluster:** ${{ env.CLUSTER }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Program ID:** $PROGRAM_ID" >> $GITHUB_STEP_SUMMARY
+          echo "**Status:** ✅ Deployed" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "View on Explorer: https://explorer.solana.com/address/$PROGRAM_ID?cluster=${{ env.CLUSTER }}" >> $GITHUB_STEP_SUMMARY
+
+  # ============================================================================
+  # JOB 3: Mainnet Deployment (Manual Approval Required)
+  # ============================================================================
+  deploy-to-mainnet:
+    name: Deploy to Mainnet
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.cluster == 'mainnet-beta'
+
+    environment:
+      name: mainnet
+      url: https://solana.com/
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: ⚠️ WARNING - Mainnet Deployment
+        run: |
+          echo "This workflow will deploy to Mainnet!"
+          echo "Ensure:" >> $GITHUB_STEP_SUMMARY
+          echo "1. ✅ External audit completed" >> $GITHUB_STEP_SUMMARY
+          echo "2. ✅ All tests passing" >> $GITHUB_STEP_SUMMARY
+          echo "3. ✅ Security review approved" >> $GITHUB_STEP_SUMMARY
+          echo "4. ✅ Budget allocated for transaction fees" >> $GITHUB_STEP_SUMMARY
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Solana
+        uses: metasol-lab/setup-solana@v1
+        with:
+          version: "1.18.17"
+
+      - name: Install Anchor
+        run: |
+          curl -L https://anchor.projectserum.com/cli/install.sh | bash
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Configure Solana CLI for Mainnet
+        run: |
+          solana config set --url https://api.mainnet-beta.solana.com
+          solana config get
+
+      - name: Verify Production Readiness
+        run: |
+          echo "Checking production readiness..."
+          
+          # Check if program ID matches production
+          CURRENT_PROGRAM_ID=$(grep -A1 "programs.localnet" solana-dex/Anchor.toml | tail -1 | awk '{print $2}')
+          echo "Current Program ID: $CURRENT_PROGRAM_ID"
+          
+          if [ "$CURRENT_PROGRAM_ID" = "6cgLhxNjQ1AqpVwwKm9vecXtn5TGKDJ4mPdjzDZtbfKf" ]; then
+            echo "⚠️  Using default program ID. Update Anchor.toml before mainnet deployment!"
+          fi
+
+      - name: Build Program
+        working-directory: ./solana-dex
+        run: cargo build --release --target wasm32-unknown-unknown
+
+      - name: Deploy to Mainnet
+        working-directory: ./solana-dex
+        run: |
+          echo "⚠️  Mainnet deployment initiated"
+          anchor deploy --provider.cluster mainnet-beta
+          echo "✅ Program deployed to mainnet-beta"
+
+      - name: Verify Deployment
+        run: |
+          echo "Verifying mainnet deployment..."
+          PROGRAM_ID=$(grep -A1 "programs.localnet" solana-dex/Anchor.toml | tail -1 | awk '{print $2}')
+          solana program show $PROGRAM_ID --url https://api.mainnet-beta.solana.com
+
+      - name: Upload Production Build
+        uses: actions/upload-artifact@v4
+        with:
+          name: mainnet-production-build
+          path: |
+            solana-dex/target/deploy/solana_dex.so
+            solana-dex/target/idl/solana_dex.json
+          retention-days: 365

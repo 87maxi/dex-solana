@@ -6,22 +6,18 @@ import {
   SolflareWalletAdapter,
 } from '@solana/wallet-adapter-wallets';
 import { SOLANA_RPC_URL, WALLET_PRIORITY } from './contracts';
-import { useEffect, useState } from 'react';
 import { logger } from '@/lib/utils/logger';
-
-// Supported wallet types
-type SupportedWallet = 'phantom' | 'solflare' | 'glow' | 'sollet';
 
 export function SolanaWalletAdapterProvider({ children }: { children: React.ReactNode }) {
   const endpoint = SOLANA_RPC_URL;
-  const [walletAdapters, setWalletAdapters] = useState<any[]>([]);
 
-  useEffect(() => {
+  // Initialize wallet adapters directly using a factory function to avoid setState in useEffect
+  const getWalletAdapters = (): (PhantomWalletAdapter | SolflareWalletAdapter)[] => {
     // Parse wallet priority configuration
     const priorityList = WALLET_PRIORITY.split(',').map((w) => w.trim().toLowerCase());
 
     // Create wallet adapters based on priority
-    const adapters: any[] = [];
+    const adapters: (PhantomWalletAdapter | SolflareWalletAdapter)[] = [];
 
     // Phantom Wallet
     if (priorityList.includes('phantom')) {
@@ -41,19 +37,10 @@ export function SolanaWalletAdapterProvider({ children }: { children: React.Reac
       }
     }
 
-    // Glow Wallet (optional)
-    if (priorityList.includes('glow')) {
-      try {
-        // @ts-ignore - Glow wallet may not be installed
-        const { GlowWalletAdapter } = require('@solana/wallet-adapter-wallets');
-        adapters.push(new GlowWalletAdapter());
-      } catch {
-        logger.warn('Glow wallet not available', undefined, 'WalletAdapterProvider');
-      }
-    }
+    return adapters;
+  };
 
-    setWalletAdapters(adapters);
-  }, []);
+  const walletAdapters = getWalletAdapters();
 
   return (
     <ConnectionProvider endpoint={endpoint}>

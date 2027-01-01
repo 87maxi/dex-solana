@@ -4,12 +4,11 @@
 // Core service for interacting with the DEX program
 // =============================================================================
 
-import { PublicKey, Connection } from "@solana/web3.js";
+import { PublicKey, Connection, VersionedTransaction } from "@solana/web3.js";
 import { Program, AnchorProvider } from "@coral-xyz/anchor";
 import {
   TOKEN_PROGRAM_ID,
   getAssociatedTokenAddress,
-  getMint,
 } from "@solana/spl-token";
 import { IDL } from "@/lib/types/solana-dex";
 import {
@@ -25,6 +24,15 @@ import {
 } from "@/lib/utils";
 import { logger } from "@/lib/utils/logger";
 import { calculateSwapOutput, calculateFeeBreakdown } from "@/lib/constants";
+
+/**
+ * Wallet adapter type for Solana wallet-adapter compatibility
+ */
+interface WalletAdapter {
+  publicKey?: PublicKey;
+  signTransaction?: <T extends VersionedTransaction>(transaction: T) => Promise<T>;
+  signAllTransactions?: <T extends VersionedTransaction>(transactions: T[]) => Promise<T[]>;
+}
 
 export class DEXService {
   /**
@@ -119,7 +127,7 @@ export class DEXService {
 
   /**
    * Swap tokens with slippage protection
-   * 
+   *
    * @param wallet - Solana wallet adapter
    * @param connection - Solana connection
    * @param amountIn - Input amount in smallest units
@@ -128,45 +136,35 @@ export class DEXService {
    * @returns Transaction signature
    */
   static async solanaSwap(
-    wallet: any,
+    wallet: WalletAdapter,
     connection: Connection,
     amountIn: bigint,
     tokenInIsA: boolean,
     minimumAmountOut?: bigint
   ): Promise<string> {
     try {
-      if (!wallet || !(wallet as any).publicKey) {
+      if (!wallet.publicKey) {
         throw new Error("Wallet not connected");
       }
 
-      const provider = new AnchorProvider(connection, wallet, {
+      const provider = new AnchorProvider(connection, wallet as unknown as WalletAdapter, {
         commitment: "processed",
       });
 
       const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
       const program = new Program(IDL, programId, provider);
 
-      const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
-      const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
-
-      // Get addresses
-      const poolAddress = await this.getPoolAddress(
-        programId,
-        tokenAMintPubkey,
-        tokenBMintPubkey
-      );
-
       const tokenIn = tokenInIsA ? tokenAMintPubkey : tokenBMintPubkey;
       const tokenOut = tokenInIsA ? tokenBMintPubkey : tokenAMintPubkey;
 
       const userTokenIn = await this.getTokenAccount(
         connection,
-        (wallet as any).publicKey,
+        wallet.publicKey,
         tokenIn
       );
       const userTokenOut = await this.getTokenAccount(
         connection,
-        (wallet as any).publicKey,
+        wallet.publicKey,
         tokenOut
       );
 
@@ -205,7 +203,7 @@ export class DEXService {
           userTokenOut,
           dexTokenIn,
           dexTokenOut,
-          (wallet as any).publicKey,
+          wallet.publicKey,
           tokenInIsA
         );
 
@@ -226,7 +224,7 @@ export class DEXService {
           userTokenOut: userTokenOut,
           dexTokenIn: dexTokenIn,
           dexTokenOut: dexTokenOut,
-          user: (wallet as any).publicKey,
+          user: wallet.publicKey,
           tokenProgram: TOKEN_PROGRAM_ID,
           systemProgram: PublicKey.default,
         })
@@ -263,20 +261,14 @@ export class DEXService {
     user: PublicKey,
     tokenInIsA: boolean
   ): Promise<{ estimatedOut: bigint; priceImpact: number; fee: bigint }> {
-    const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
-    const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
-
     // Get pool reserves
-    const pool = await (program as any).account.pool.fetch(poolAddress);
-    const reserveIn = tokenInIsA ? pool.tokenAReserve : pool.tokenBReserve;
-    const reserveOut = tokenInIsA ? pool.tokenBReserve : pool.tokenAReserve;
+    const poolAccount = await program.account.pool.fetch(poolAddress);
+    const reserveIn = tokenInIsA ? poolAccount.tokenAReserve : poolAccount.tokenBReserve;
+    const reserveOut = tokenInIsA ? poolAccount.tokenBReserve : poolAccount.tokenAReserve;
 
     // Use unified fee calculation from constants (matches fees.rs)
     const feeBreakdown = calculateFeeBreakdown(amountIn);
-    
-    // Apply fee (same logic as backend)
-    const amountInAfterFee = (amountIn * 997n) / 1000n;
-    
+
     // Calculate output using constant product formula
     const estimatedOut = calculateSwapOutput(
       reserveIn,
@@ -298,7 +290,7 @@ export class DEXService {
 
   /**
    * Add liquidity to the pool
-   * 
+   *
    * @param wallet - Solana wallet adapter
    * @param connection - Solana connection
    * @param amountA - Token A amount
@@ -306,17 +298,17 @@ export class DEXService {
    * @returns Transaction signature
    */
   static async solanaAddLiquidity(
-    wallet: any,
+    wallet: WalletAdapter,
     connection: Connection,
     amountA: bigint,
     amountB: bigint
   ): Promise<string> {
     try {
-      if (!wallet || !(wallet as any).publicKey) {
+      if (!wallet.publicKey) {
         throw new Error("Wallet not connected");
       }
 
-      const provider = new AnchorProvider(connection, wallet, {
+      const provider = new AnchorProvider(connection, wallet as unknown as WalletAdapter, {
         commitment: "processed",
       });
 
@@ -339,12 +331,12 @@ export class DEXService {
 
       const userTokenA = await this.getTokenAccount(
         connection,
-        (wallet as any).publicKey,
+        wallet.publicKey,
         tokenAMintPubkey
       );
       const userTokenB = await this.getTokenAccount(
         connection,
-        (wallet as any).publicKey,
+        wallet.publicKey,
         tokenBMintPubkey
       );
       const dexTokenA = await this.getTokenAccount(
@@ -359,7 +351,7 @@ export class DEXService {
       );
       const userLpToken = await this.getTokenAccount(
         connection,
-        (wallet as any).publicKey,
+        wallet.publicKey,
         lpMint
       );
 
@@ -390,7 +382,7 @@ export class DEXService {
           dexTokenB,
           lpMint,
           userLpToken,
-          user: (wallet as any).publicKey,
+          user: wallet.publicKey,
           tokenProgram: TOKEN_PROGRAM_ID,
           systemProgram: PublicKey.default,
         })
@@ -413,23 +405,23 @@ export class DEXService {
 
   /**
    * Remove liquidity from the pool
-   * 
+   *
    * @param wallet - Solana wallet adapter
    * @param connection - Solana connection
    * @param lpAmount - LP tokens to burn
    * @returns Transaction signature
    */
   static async solanaRemoveLiquidity(
-    wallet: any,
+    wallet: WalletAdapter,
     connection: Connection,
     lpAmount: bigint
   ): Promise<string> {
     try {
-      if (!wallet || !(wallet as any).publicKey) {
+      if (!wallet.publicKey) {
         throw new Error("Wallet not connected");
       }
 
-      const provider = new AnchorProvider(connection, wallet, {
+      const provider = new AnchorProvider(connection, wallet as unknown as WalletAdapter, {
         commitment: "processed",
       });
 
@@ -452,12 +444,12 @@ export class DEXService {
 
       const userTokenA = await this.getTokenAccount(
         connection,
-        (wallet as any).publicKey,
+        wallet.publicKey,
         tokenAMintPubkey
       );
       const userTokenB = await this.getTokenAccount(
         connection,
-        (wallet as any).publicKey,
+        wallet.publicKey,
         tokenBMintPubkey
       );
       const dexTokenA = await this.getTokenAccount(
@@ -472,7 +464,7 @@ export class DEXService {
       );
       const userLpToken = await this.getTokenAccount(
         connection,
-        (wallet as any).publicKey,
+        wallet.publicKey,
         lpMint
       );
 
@@ -504,7 +496,7 @@ export class DEXService {
           dexTokenB,
           lpMint,
           userLpToken,
-          user: (wallet as any).publicKey,
+          user: wallet.publicKey,
           tokenProgram: TOKEN_PROGRAM_ID,
           systemProgram: PublicKey.default,
         })
@@ -526,21 +518,21 @@ export class DEXService {
 
   /**
    * Withdraw protocol fees (owner only)
-   * 
+   *
    * @param wallet - Solana wallet adapter
    * @param connection - Solana connection
    * @returns Transaction signature
    */
   static async withdrawProtocolFees(
-    wallet: any,
+    wallet: WalletAdapter,
     connection: Connection
   ): Promise<string> {
     try {
-      if (!wallet || !(wallet as any).publicKey) {
+      if (!wallet.publicKey) {
         throw new Error("Wallet not connected");
       }
 
-      const provider = new AnchorProvider(connection, wallet, {
+      const provider = new AnchorProvider(connection, wallet as unknown as WalletAdapter, {
         commitment: "processed",
       });
 
@@ -558,12 +550,12 @@ export class DEXService {
 
       const ownerTokenA = await this.getTokenAccount(
         connection,
-        (wallet as any).publicKey,
+        wallet.publicKey,
         tokenAMintPubkey
       );
       const ownerTokenB = await this.getTokenAccount(
         connection,
-        (wallet as any).publicKey,
+        wallet.publicKey,
         tokenBMintPubkey
       );
       const dexTokenA = await this.getTokenAccount(
@@ -589,7 +581,7 @@ export class DEXService {
       const tx = await program.methods
         .withdrawProtocolFees()
         .accounts({
-          owner: (wallet as any).publicKey,
+          owner: wallet.publicKey,
           pool: poolAddress,
           tokenAMint: tokenAMintPubkey,
           tokenBMint: tokenBMintPubkey,
@@ -618,13 +610,13 @@ export class DEXService {
 
   /**
    * Get pool data for dashboard (with user position)
-   * 
+   *
    * @param wallet - Solana wallet adapter
    * @param connection - Solana connection
    * @returns Pool statistics and user position
    */
   static async getSolanaPoolData(
-    wallet: any,
+    wallet: WalletAdapter,
     connection: Connection
   ): Promise<{
     reservesA: bigint;
@@ -639,11 +631,11 @@ export class DEXService {
     protocolFeesB: bigint;
   }> {
     try {
-      if (!wallet || !(wallet as any).publicKey || !connection) {
+      if (!wallet.publicKey || !connection) {
         throw new Error("Wallet or connection not ready");
       }
 
-      const provider = new AnchorProvider(connection, wallet, {
+      const provider = new AnchorProvider(connection, wallet as unknown as WalletAdapter, {
         commitment: "processed",
       });
 
@@ -676,26 +668,26 @@ export class DEXService {
       // Get user LP balance
       const userLpToken = await this.getTokenAccount(
         connection,
-        (wallet as any).publicKey,
+        wallet.publicKey,
         lpMint
       );
-      
+
       let userLpBalance = 0n;
       let userBalanceA = 0n;
       let userBalanceB = 0n;
-      
+
       if (userLpToken) {
         const userLpAccount = await connection.getParsedAccountInfo(
           userLpToken
         ) as any;
         userLpBalance = BigInt(userLpAccount.value.data.parsed.info.tokenAmount.amount);
-        
+
         // Calculate user's share
         const userShare =
           pool.totalLpSupply > 0n
             ? Number(userLpBalance) / Number(pool.totalLpSupply)
             : 0;
-        
+
         // Calculate estimated balances
         userBalanceA = (pool.tokenAReserve * userLpBalance) / pool.totalLpSupply;
         userBalanceB = (pool.tokenBReserve * userLpBalance) / pool.totalLpSupply;
@@ -707,7 +699,7 @@ export class DEXService {
         totalLpSupply: pool.totalLpSupply,
         currentPrice,
         userLpBalance,
-        userShare: userShare || 0,
+        userShare: userShare,
         userBalanceA,
         userBalanceB,
         protocolFeesA: pool.protocolFeeA,

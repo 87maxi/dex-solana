@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { createChart, ColorType, IChartApi, ISeriesApi, Type, CandlestickSeries } from "lightweight-charts";
+import { createChart, ColorType, CandlestickSeries } from "lightweight-charts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -22,9 +22,11 @@ interface ChartGráficoProps {
   className?: string;
   height?: number;
   onTimeframeChange?: (timeframe: Timeframe) => void;
-  autoRefresh?: boolean;
-  refreshInterval?: number;
 }
+
+const formatTime = (date: Date): string => {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
 
 export function ChartGráfico({
   data,
@@ -32,11 +34,9 @@ export function ChartGráfico({
   className,
   height = 350,
   onTimeframeChange,
-  autoRefresh = true,
-  refreshInterval = 5000,
 }: ChartGráficoProps) {
   const chartContainerRef = useRef<HTMLDivElement>(null);
-  const chartApiRef = useRef<IChartApi | null>(null);
+  const chartApiRef = useRef<ReturnType<typeof createChart> | null>(null);
   const seriesApiRef = useRef<CandlestickSeries | null>(null);
   const [currentTimeframe, setCurrentTimeframe] = useState<Timeframe>("1D");
 
@@ -49,11 +49,14 @@ export function ChartGráfico({
     for (let i = 100; i >= 0; i--) {
       const time = new Date(now - i * 3600 * 1000);
       const volatility = 0.02;
-      const change = (Math.random() - 0.5) * volatility * price;
+      // Use a seeded random approach to avoid instability
+      const seed = i + now;
+      const randomValue = ((Math.sin(seed) + 1) / 2);
+      const change = (randomValue - 0.5) * volatility * price;
       const open = price;
       const close = price + change;
-      const high = Math.max(open, close) + Math.random() * volatility * 0.5;
-      const low = Math.min(open, close) - Math.random() * volatility * 0.5;
+      const high = Math.max(open, close) + randomValue * volatility * 0.5;
+      const low = Math.min(open, close) - randomValue * volatility * 0.5;
 
       points.push({
         time: formatTime(time),
@@ -68,10 +71,6 @@ export function ChartGráfico({
 
     return points;
   }, []);
-
-  const formatTime = (date: Date): string => {
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  };
 
   // Initialize chart
   useEffect(() => {

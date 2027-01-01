@@ -100,11 +100,33 @@ export const INSTRUCTION_NAMES = {
   WITHDRAW_PROTOCOL_FEES: 'withdraw_protocol_fees',
 } as const;
 
-// Type Guards
-export function isPDA(accounts: any): accounts is { name: string; pda: boolean } {
-  return accounts.pda === true;
+// Type definitions for PDA and Signer accounts
+interface PDAAccount {
+  name: string;
+  pda: boolean;
 }
 
-export function isSigner(accounts: any): accounts is { signer: boolean } {
-  return accounts.signer === true;
+interface SignerAccount {
+  signer: boolean;
+}
+
+// Type Guards
+export function isPDA(accounts: unknown): accounts is PDAAccount {
+  return (
+    accounts !== null &&
+    accounts !== undefined &&
+    typeof accounts === "object" &&
+    "pda" in accounts &&
+    (accounts as PDAAccount).pda === true
+  );
+}
+
+export function isSigner(accounts: unknown): accounts is SignerAccount {
+  return (
+    accounts !== null &&
+    accounts !== undefined &&
+    typeof accounts === "object" &&
+    "signer" in accounts &&
+    (accounts as SignerAccount).signer === true
+  );
 }

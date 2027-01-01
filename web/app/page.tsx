@@ -1,5 +1,3 @@
-"use client";
-
 import { Header } from "@/components/layout/Header";
 import { SwapCard } from "@/components/features/swap/SwapCard";
 import { Dashboard } from "@/components/features/dashboard/Dashboard";

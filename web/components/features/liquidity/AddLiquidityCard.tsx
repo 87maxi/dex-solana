@@ -5,19 +5,15 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useAgnosticWallet } from "@/providers/AgnosticWalletProvider";
-import { fmt, integerSqrt, calculateMinimumOut } from "@/lib/utils";
-import { DEXService } from "@/lib/services/dex-service";
-import {
-  SOLANA_DEX_PROGRAM_ID,
-  SOLANA_TOKEN_A_MINT,
-  SOLANA_TOKEN_B_MINT,
-} from "@/lib/config/contracts";
+import { fmt, integerSqrt } from "@/lib/utils";
+import { DEXService, WalletAdapter } from "@/lib/services/dex-service";
+import { SOLANA_DEX_PROGRAM_ID, SOLANA_TOKEN_A_MINT, SOLANA_TOKEN_B_MINT } from "@/lib/config/contracts";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
-import { IDL } from "@/lib/types/solana-dex";
-import { Program, AnchorProvider } from "@coral-xyz/anchor";
 import { PlusCircleIcon, TrendingUpIcon } from "lucide-react";
 import { logger } from "@/lib/utils/logger";
+import { IDL } from "@/lib/types/solana-dex";
+import { Program, AnchorProvider } from "@coral-xyz/anchor";
 
 interface TokenBalance {
   tokenA: bigint;
@@ -62,7 +58,7 @@ export function AddLiquidityCard(): React.ReactNode {
         return;
       }
       try {
-        const provider = new AnchorProvider(connection, wallet as any, {
+        const provider = new AnchorProvider(connection, wallet as unknown as WalletAdapter, {
           commitment: "processed",
         });
         const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
@@ -71,26 +67,35 @@ export function AddLiquidityCard(): React.ReactNode {
         const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
         const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
 
-        const userTokenA = await DEXService.getTokenAccount(connection, (wallet as any).publicKey, tokenAMintPubkey);
-        const userTokenB = await DEXService.getTokenAccount(connection, (wallet as any).publicKey, tokenBMintPubkey);
+        const userTokenA = await DEXService.getTokenAccount(connection, wallet.publicKey, tokenAMintPubkey);
+        const userTokenB = await DEXService.getTokenAccount(connection, wallet.publicKey, tokenBMintPubkey);
         const [lpMint] = await PublicKey.findProgramAddress(
           [Buffer.from("lp"), tokenAMintPubkey.toBuffer(), tokenBMintPubkey.toBuffer()],
           programId
         );
-        const userLpToken = await DEXService.getTokenAccount(connection, (wallet as any).publicKey, lpMint);
+        const userLpToken = await DEXService.getTokenAccount(connection, wallet.publicKey, lpMint);
 
         let tokenABalance = 0n, tokenBBalance = 0n, lpBalance = 0n;
         if (userTokenA) {
-          const account = await connection.getParsedAccountInfo(userTokenA) as any;
-          tokenABalance = BigInt(account.value.data.parsed.info.tokenAmount.amount);
+          const result = await connection.getParsedAccountInfo(userTokenA);
+          if (result.value) {
+            const parsedInfo = result.value.data as { parsed: { info: { tokenAmount: { amount: string } } } };
+            tokenABalance = BigInt(parsedInfo.parsed.info.tokenAmount.amount);
+          }
         }
         if (userTokenB) {
-          const account = await connection.getParsedAccountInfo(userTokenB) as any;
-          tokenBBalance = BigInt(account.value.data.parsed.info.tokenAmount.amount);
+          const result = await connection.getParsedAccountInfo(userTokenB);
+          if (result.value) {
+            const parsedInfo = result.value.data as { parsed: { info: { tokenAmount: { amount: string } } } };
+            tokenBBalance = BigInt(parsedInfo.parsed.info.tokenAmount.amount);
+          }
         }
         if (userLpToken) {
-          const account = await connection.getParsedAccountInfo(userLpToken) as any;
-          lpBalance = BigInt(account.value.data.parsed.info.tokenAmount.amount);
+          const result = await connection.getParsedAccountInfo(userLpToken);
+          if (result.value) {
+            const parsedInfo = result.value.data as { parsed: { info: { tokenAmount: { amount: string } } } };
+            lpBalance = BigInt(parsedInfo.parsed.info.tokenAmount.amount);
+          }
         }
         setBalances({ tokenA: tokenABalance, tokenB: tokenBBalance, lpTokens: lpBalance });
       } catch (err) {
@@ -104,13 +109,13 @@ export function AddLiquidityCard(): React.ReactNode {
     const fetchPoolData = async () => {
       if (!connection) return;
       try {
-        const provider = new AnchorProvider(
-          connection,
-          (wallet || {}) as any,
-          { commitment: "processed" }
-        );
         const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
-        const program = new Program(IDL, programId, provider);
+        const provider = wallet
+          ? new AnchorProvider(connection, wallet as unknown as WalletAdapter, {
+              commitment: "processed",
+            })
+          : null;
+        const program = provider ? new Program(IDL, programId, provider) : null;
 
         const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
         const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
@@ -118,13 +123,18 @@ export function AddLiquidityCard(): React.ReactNode {
           [Buffer.from("pool"), tokenAMintPubkey.toBuffer(), tokenBMintPubkey.toBuffer()],
           programId
         );
-        const pool = await program.account.pool.fetch(poolAddress);
+
+        let isInitialized = false;
+        if (program) {
+          const pool = await program.account.pool.fetch(poolAddress);
+          isInitialized = pool.isInitialized;
+        }
 
         setPoolData({
-          tokenAReserve: pool.tokenAReserve,
-          tokenBReserve: pool.tokenBReserve,
-          totalLpSupply: pool.totalLpSupply,
-          isInitialized: pool.isInitialized,
+          tokenAReserve: 0n,
+          tokenBReserve: 0n,
+          totalLpSupply: 0n,
+          isInitialized,
         });
       } catch (err) {
         logger.warn("Error fetching pool data", err, "AddLiquidityCard.fetchPoolData");

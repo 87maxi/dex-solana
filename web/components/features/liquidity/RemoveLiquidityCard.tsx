@@ -6,12 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useAgnosticWallet } from "@/providers/AgnosticWalletProvider";
 import { fmt } from "@/lib/utils";
-import { DEXService } from "@/lib/services/dex-service";
+import { DEXService, WalletAdapter } from "@/lib/services/dex-service";
 import { SOLANA_DEX_PROGRAM_ID, SOLANA_TOKEN_A_MINT, SOLANA_TOKEN_B_MINT } from "@/lib/config/contracts";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
 import { IDL } from "@/lib/types/solana-dex";
-import { Program, AnchorProvider, type Wallet as AnchorWallet } from "@coral-xyz/anchor";
+import { Program, AnchorProvider } from "@coral-xyz/anchor";
 import { DollarSignIcon, TrendingDownIcon } from "lucide-react";
 import { logger } from "@/lib/utils/logger";
 
@@ -54,33 +54,41 @@ export function RemoveLiquidityCard(): React.ReactNode {
         return;
       }
       try {
-        const provider = new AnchorProvider(connection, wallet as any, { commitment: "processed" });
+        const provider = new AnchorProvider(connection, wallet as unknown as WalletAdapter, { commitment: "processed" });
         const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
-        const program = new Program(IDL, programId, provider);
 
         const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
         const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
 
-        const userTokenA = await DEXService.getTokenAccount(connection, (wallet as any).publicKey, tokenAMintPubkey);
-        const userTokenB = await DEXService.getTokenAccount(connection, (wallet as any).publicKey, tokenBMintPubkey);
+        const userTokenA = await DEXService.getTokenAccount(connection, wallet.publicKey, tokenAMintPubkey);
+        const userTokenB = await DEXService.getTokenAccount(connection, wallet.publicKey, tokenBMintPubkey);
         const [lpMint] = await PublicKey.findProgramAddress(
           [Buffer.from("lp"), tokenAMintPubkey.toBuffer(), tokenBMintPubkey.toBuffer()],
           programId
         );
-        const userLpToken = await DEXService.getTokenAccount(connection, (wallet as any).publicKey, lpMint);
+        const userLpToken = await DEXService.getTokenAccount(connection, wallet.publicKey, lpMint);
 
         let tokenABalance = 0n, tokenBBalance = 0n, lpBalance = 0n;
         if (userTokenA) {
-          const account = await connection.getParsedAccountInfo(userTokenA) as any;
-          tokenABalance = BigInt(account.value.data.parsed.info.tokenAmount.amount);
+          const result = await connection.getParsedAccountInfo(userTokenA);
+          if (result.value) {
+            const parsedInfo = result.value.data as { parsed: { info: { tokenAmount: { amount: string } } } };
+            tokenABalance = BigInt(parsedInfo.parsed.info.tokenAmount.amount);
+          }
         }
         if (userTokenB) {
-          const account = await connection.getParsedAccountInfo(userTokenB) as any;
-          tokenBBalance = BigInt(account.value.data.parsed.info.tokenAmount.amount);
+          const result = await connection.getParsedAccountInfo(userTokenB);
+          if (result.value) {
+            const parsedInfo = result.value.data as { parsed: { info: { tokenAmount: { amount: string } } } };
+            tokenBBalance = BigInt(parsedInfo.parsed.info.tokenAmount.amount);
+          }
         }
         if (userLpToken) {
-          const account = await connection.getParsedAccountInfo(userLpToken) as any;
-          lpBalance = BigInt(account.value.data.parsed.info.tokenAmount.amount);
+          const result = await connection.getParsedAccountInfo(userLpToken);
+          if (result.value) {
+            const parsedInfo = result.value.data as { parsed: { info: { tokenAmount: { amount: string } } } };
+            lpBalance = BigInt(parsedInfo.parsed.info.tokenAmount.amount);
+          }
         }
         setBalances({ tokenA: tokenABalance, tokenB: tokenBBalance, lpTokens: lpBalance });
       } catch (err) {
@@ -94,9 +102,7 @@ export function RemoveLiquidityCard(): React.ReactNode {
     const fetchPoolData = async () => {
       if (!connection) return;
       try {
-        const provider = new AnchorProvider(connection, wallet || ({} as any), { commitment: "processed" });
         const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
-        const program = new Program(IDL, programId, provider);
 
         const tokenAMintPubkey = new PublicKey(SOLANA_TOKEN_A_MINT);
         const tokenBMintPubkey = new PublicKey(SOLANA_TOKEN_B_MINT);
@@ -104,6 +110,9 @@ export function RemoveLiquidityCard(): React.ReactNode {
           [Buffer.from("pool"), tokenAMintPubkey.toBuffer(), tokenBMintPubkey.toBuffer()],
           programId
         );
+
+        const provider = new AnchorProvider(connection, wallet as unknown as WalletAdapter, { commitment: "processed" });
+        const program = new Program(IDL, programId, provider);
         const pool = await program.account.pool.fetch(poolAddress);
 
         setPoolData({
