@@ -50,7 +50,14 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
   }, ref) => {
     // Use useMemo to generate a stable ID if none is provided
     // Use a combination of name and propId for consistency
-    const inputId = useMemo(() => propId || name || crypto.randomUUID(), [name, propId]);
+    // Note: Only use crypto.randomUUID() if absolutely necessary, prefer explicit IDs
+    const inputId = useMemo(() => {
+      if (propId) return propId;
+      if (name) return name;
+      // Only generate random ID if no name or propId provided
+      // This should be avoided in production for hydration consistency
+      return crypto.randomUUID();
+    }, [name, propId]);
 
     return (
       <div className="w-full">

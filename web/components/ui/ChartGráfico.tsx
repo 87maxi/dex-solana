@@ -79,7 +79,11 @@ export function ChartGráfico({
     // Destroy existing chart if any
     if (chartApiRef.current) {
       chartApiRef.current.remove();
+      chartApiRef.current = null;
     }
+
+    // Check if component is still mounted
+    if (!chartContainerRef.current) return;
 
     // Create new chart
     const chart = createChart(chartContainerRef.current, {
@@ -167,7 +171,10 @@ export function ChartGráfico({
     // Cleanup
     return () => {
       resizeObserver.disconnect();
-      chart.remove();
+      if (chartApiRef.current) {
+        chart.remove();
+        chartApiRef.current = null;
+      }
     };
   }, [height]);
 

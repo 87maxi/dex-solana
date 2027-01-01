@@ -49,7 +49,10 @@ export function RemoveLiquidityCard(): React.ReactNode {
 
   useEffect(() => {
     const fetchBalances = async () => {
-      if (!isConnected || !wallet || !connection) {
+      // SSR guard
+      if (typeof window === 'undefined') return;
+
+      if (!isConnected || !wallet?.publicKey || !connection) {
         setBalances({ tokenA: 0n, tokenB: 0n, lpTokens: 0n });
         return;
       }
@@ -99,8 +102,15 @@ export function RemoveLiquidityCard(): React.ReactNode {
   }, [isConnected, wallet, connection]);
 
   useEffect(() => {
+    // SSR-safe check
+    if (typeof window === 'undefined') return;
+
     const fetchPoolData = async () => {
       if (!connection) return;
+      
+      // Ensure wallet.publicKey exists before using
+      if (!wallet?.publicKey) return;
+
       try {
         const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
 

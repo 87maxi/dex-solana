@@ -53,7 +53,10 @@ export function AddLiquidityCard(): React.ReactNode {
 
   useEffect(() => {
     const fetchBalances = async () => {
-      if (!isConnected || !wallet || !connection) {
+      // SSR-safe check - wallet.publicKey may be undefined
+      if (typeof window === 'undefined') return;
+      
+      if (!isConnected || !wallet?.publicKey || !connection) {
         setBalances({ tokenA: 0n, tokenB: 0n, lpTokens: 0n });
         return;
       }
@@ -106,11 +109,14 @@ export function AddLiquidityCard(): React.ReactNode {
   }, [isConnected, wallet, connection]);
 
   useEffect(() => {
+    // SSR-safe check
+    if (typeof window === 'undefined') return;
+
     const fetchPoolData = async () => {
       if (!connection) return;
       try {
         const programId = new PublicKey(SOLANA_DEX_PROGRAM_ID);
-        const provider = wallet
+        const provider = wallet?.publicKey
           ? new AnchorProvider(connection, wallet as unknown as WalletAdapter, {
               commitment: "processed",
             })

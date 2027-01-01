@@ -93,16 +93,24 @@ class Logger {
 
     switch (level) {
       case LogLevel.DEBUG:
-        console.debug('[DEX]', message, data || '');
+        if (typeof window !== 'undefined') {
+          console.debug('[DEX]', message, data || '');
+        }
         break;
       case LogLevel.INFO:
-        console.info('[DEX]', message, data || '');
+        if (typeof window !== 'undefined') {
+          console.info('[DEX]', message, data || '');
+        }
         break;
       case LogLevel.WARN:
-        console.warn('[DEX]', message, data || '');
+        if (typeof window !== 'undefined') {
+          console.warn('[DEX]', message, data || '');
+        }
         break;
       case LogLevel.ERROR:
-        console.error('[DEX]', message, data || '');
+        if (typeof window !== 'undefined') {
+          console.error('[DEX]', message, data || '');
+        }
         break;
     }
   }
