@@ -94,23 +94,50 @@ class Logger {
 
     switch (level) {
       case LogLevel.DEBUG:
+        // SSR-safe: works in browser and Node.js (server-side)
         if (typeof window !== 'undefined') {
-          console.debug('[DEX]', message, data || '');
+          // Client-side
+          if (typeof console !== 'undefined' && console.debug) {
+            console.debug('[DEX]', message, data || '');
+          }
+        } else {
+          // Server-side (Node.js)
+          if (typeof console !== 'undefined' && console.log) {
+            console.log('[DEX]', message, data || '');
+          }
         }
         break;
       case LogLevel.INFO:
         if (typeof window !== 'undefined') {
-          console.info('[DEX]', message, data || '');
+          if (typeof console !== 'undefined' && console.info) {
+            console.info('[DEX]', message, data || '');
+          }
+        } else {
+          if (typeof console !== 'undefined' && console.log) {
+            console.log('[DEX]', message, data || '');
+          }
         }
         break;
       case LogLevel.WARN:
         if (typeof window !== 'undefined') {
-          console.warn('[DEX]', message, data || '');
+          if (typeof console !== 'undefined' && console.warn) {
+            console.warn('[DEX]', message, data || '');
+          }
+        } else {
+          if (typeof console !== 'undefined' && console.warn) {
+            console.warn('[DEX]', message, data || '');
+          }
         }
         break;
       case LogLevel.ERROR:
         if (typeof window !== 'undefined') {
-          console.error('[DEX]', message, data || '');
+          if (typeof console !== 'undefined' && console.error) {
+            console.error('[DEX]', message, data || '');
+          }
+        } else {
+          if (typeof console !== 'undefined' && console.error) {
+            console.error('[DEX]', message, data || '');
+          }
         }
         break;
     }
